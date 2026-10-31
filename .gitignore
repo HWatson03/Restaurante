@@ -1,0 +1,36 @@
+/.idea/
+
+# Backend: Java / Maven / IDEs
+/backend/target/
+/backend/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.iml
+*.ipr
+*.iws
+.apt_generated/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+/nbproject/private/
+/nbbuild/
+/nbdist/
+/.nb-gradle/
+/backend/build/
+/backend/logs/
+
+# Frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/build/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Operating system
+.DS_Store
+Thumbs.db
