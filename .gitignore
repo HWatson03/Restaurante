@@ -30,6 +30,7 @@
 .env
 .env.*
 !.env.example
+!.env.produccion.example
 
 # Operating system
 .DS_Store

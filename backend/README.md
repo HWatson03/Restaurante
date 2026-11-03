@@ -4,9 +4,23 @@ API REST con Java 21, Spring Boot y PostgreSQL.
 
 ## Configuración local
 
-La aplicación lee configuración desde variables de entorno. `.env.example` en la raíz es una plantilla; Spring Boot no carga archivos `.env` automáticamente. Exporta las variables antes de ejecutar `./mvnw spring-boot:run`, o configura el IDE para cargarlas.
+La aplicación carga automáticamente el archivo `.env` de la raíz en desarrollo. Copia `.env.example` como `.env` y completa sus valores. También acepta variables definidas en el entorno del sistema, que tienen prioridad sobre el archivo.
 
-`JWT_SECRET` es obligatorio y debe ser un secreto aleatorio de al menos 32 bytes. No reutilices secretos de otros proyectos ni lo guardes en Git. La base de datos debe existir antes de iniciar. El esquema está configurado con `ddl-auto=validate`; las migraciones versionadas se incorporarán antes de crear entidades de negocio.
+Para producción, copia `.env.produccion.example` como `.env.produccion`, completa sus secretos y selecciona ese archivo al arrancar:
+
+```bash
+SPRINGDOTENV_FILENAME=.env.produccion ./backend/mvnw -f backend/pom.xml spring-boot:run
+```
+
+Para ejecutar el JAR desde la raíz:
+
+```bash
+SPRINGDOTENV_FILENAME=.env.produccion java -jar backend/target/restaurante-0.0.1-SNAPSHOT.jar
+```
+
+Sin `SPRINGDOTENV_FILENAME`, se usa `.env`. Ambos archivos reales están excluidos de Git; solo las plantillas se versionan.
+
+`JWT_SECRET` es obligatorio y debe ser un secreto aleatorio de al menos 32 bytes. No reutilices secretos de otros proyectos ni lo guardes en Git. La base de datos debe existir antes de iniciar. Flyway aplica las migraciones SQL de `src/main/resources/db/migration` al arrancar y Hibernate valida después el esquema con `ddl-auto=validate`. Nombra las migraciones `V1__descripcion.sql`, `V2__descripcion.sql`, etc.; allí puedes crear tablas, funciones y triggers de PostgreSQL.
 
 ## Seguridad preparada
 
