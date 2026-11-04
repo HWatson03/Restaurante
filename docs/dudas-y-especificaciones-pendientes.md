@@ -141,117 +141,117 @@ Responde debajo de cada pregunta. Puedes escribir «acepto la propuesta» donde 
 
 **30. Para la carga inicial, ¿se registrarán lotes, costos y vencimientos conocidos?** ¿Qué se hace si alguno de esos datos no está disponible?
 
-**Respuesta:** 
+**Respuesta:** Para la carga inicial no se usara los lotes solo sera usado la cantidad del insumo y la fecha de vencimiento, el manejo por Lote que quede opcional nada mas, trabajar por lotes no lo se.... manejamos papas por agranel.... y eso no tiene numero de lote..... solo se sabe que es papa nada mas
 
 **31. ¿Qué debe ocurrir con lotes vencidos?** ¿Se bloquea su uso y se espera que la cajera registre la baja? Para lotes sin vencimiento, propuesta: consumir primero los recibidos antes. Confirma también si una venta puede consumir varios lotes.
 
-**Respuesta:**
+**Respuesta:**  Si hay insumos con fecha de vencimiento proximo que aparezca una alerta, Si hay lotes con fecha de vencimiento cerca igual que aparezca una alerta, si hay producto vencido que se restrinja la venta de ese producto o insumo en especifico, una venta puede soncumir diferentes lotes, es decir si en un lote de pollo (Suponiendo que se maneja por lote) Solo hay 2 pero piden 4 entonces se toma 2 pollos de otro lote, pero en este caso el lote es opcional por lo que se manejara por la fecha de vencimiento, y la manera de manjarlo sera del primero en entrar el primero en ser usado o vendido....
 
 **32. ¿Cuántos días antes del vencimiento debe aparecer la alerta?** ¿Se configura por insumo? Propuesta: mantener alertas de stock mínimo y vencimiento independientes, de modo que ambas puedan aplicar al mismo artículo.
 
-**Respuesta:**
+**Respuesta:**  Tu propuesta es perfecta, debera aparecer un mes antes (30 dias) de la fecha de vencimiento 
 
 **33. ¿Se podrá seguir vendiendo mientras se realiza un conteo físico?** ¿El conteo se hace por artículo total o por lote? ¿Quién confirma la diferencia y cómo se asigna a los lotes?
 
-**Respuesta:**
+**Respuesta:** El conteo se hace por articulo total, quien confirma la diferencia es la cajera los lotes seram manejados de manera opcional solo sera manejado por fecha de caducidad
 
 **34. ¿Cómo se corrige una entrada, merma o ajuste registrado por error?** Propuesta: conservar la operación y generar una corrección vinculada con motivo, en lugar de borrar el historial.
 
-**Respuesta:**
+**Respuesta:** Tu propuesta me encanta, la tomaremos
 
 **35. ¿Habrá devoluciones a proveedores o transferencias de inventario entre sucursales en el MVP?** Son operaciones distintas de las devoluciones de clientes. Si se incluyen, explica quién las registra y confirma.
 
-**Respuesta:**
+**Respuesta:** No habra devoluciones a proveedores ni transferencias de inventario entre sucursales en el MVP
 
 **36. ¿Qué necesitas del costo promedio: valor actual del inventario, valor a una fecha pasada o ambos?** La fórmula puede proponerse técnicamente, pero hay que definir si se aceptan compras o ajustes con fechas anteriores y cómo afectan los informes.
 
-**Respuesta:**
+**Respuesta:** Si, ambos datos son necesarios para calcular el costo promedio del inventario.
 
 ## 6. Caja, turnos y gastos — bloquea el diseño
 
 **37. Si hay dos cajeras simultáneas, ¿cada una usa un cajón de efectivo separado o comparten el mismo?** Diferenciaremos caja física, sesión abierta y usuario responsable según tu operación real.
 
-**Respuesta:**
+**Respuesta:** Comparten la misma caja, el resturante por el momento solo tiene una cajera y creo que se quedara asi por un largo tiempo nos conveien deiferenreciar las cajas por sucursal, si es el caso se toma encuentra a que sucursal pertenece cada caja y la sesion abierta de las cajeras de cada sucursal, como seran fisicamente separadas una sucursal de otra, usaran cajas fisicas separas tambien
 
 **38. ¿Una persona puede abrir varias cajas simultáneamente?** ¿Puede registrar operaciones en una caja abierta por otra persona? ¿Todas las ventas, gastos y devoluciones requieren una caja abierta?
 
-**Respuesta:**
+**Respuesta:** No, una persona no puede abrir varias cajas simultáneamente. Cada caja debe ser abierta por un solo usuario y solo puede registrar operaciones en la caja abierta por él mismo.
 
 **39. ¿Quién puede cerrar una caja ajena si falta su responsable?** ¿Se conserva tanto el responsable de apertura como quien realizó el cierre?
 
-**Respuesta:**
+**Respuesta:** Solo el usuario que realizo la apertura de la caja puede cerrarla, si falta el responsable de apertura, se debe registrar el cierre con el usuario que realizo la apertura y el usuario que realizo el cierre.
 
 **40. ¿Un cierre confirmado puede reabrirse o corregirse?** Propuesta: conservar sus importes y registrar correcciones identificables. ¿Cómo debe destacar el administrador los cierres con diferencia: listado, indicador en inicio o notificación?
 
-**Respuesta:**
+**Respuesta:** Un cierre confirmado no puede abrirse nuevamente
 
 **41. ¿Qué pasa con el dinero al cerrar?** ¿Se retira todo, se deja un fondo para el siguiente turno o se registra cuánto se entrega al dueño? ¿El fondo siguiente se introduce manualmente o procede del cierre anterior?
 
-**Respuesta:**
+**Respuesta:** El dinero se deja en caja, 
 
 **42. En los movimientos de caja, ¿qué significa «depósito» para el negocio?** Puede ser dinero añadido al cajón o dinero retirado para depositar en banco; necesitamos definir claramente la dirección de cada movimiento.
 
-**Respuesta:**
+**Respuesta:** Deposito significa dinero añadido al cajón
 
 **43. ¿Se bloquea un gasto, retiro o devolución si el efectivo disponible resulta insuficiente?** La respuesta original sobre saldo negativo mezcla caja e inventario. El bloqueo de inventario ya está definido; falta la regla del efectivo.
 
-**Respuesta:**
+**Respuesta:** Si, si el saldo es insuficiente se bloquea un gasto, retiro o devolucion.
 
 **44. ¿Pueden registrarse gastos de días anteriores?** Si su caja ya está cerrada, ¿se corrige el registro anterior o se registra el egreso en la caja actual indicando la fecha del comprobante?
 
-**Respuesta:**
+**Respuesta:** Se registra el egreso en la caja actual indicando la fecha del comprobante
 
 **45. ¿Se permite editar o eliminar gastos confirmados?** ¿Qué ocurre si ya afectaron un cierre? ¿Quién puede corregirlos y con qué motivo?
 
-**Respuesta:**
+**Respuesta:** propon tu
 
 ## 7. Devoluciones: límites y trazabilidad
 
 **46. ¿Toda devolución debe vincularse a una venta registrada?** Si se aceptan excepciones, describe cuáles y qué datos sustituyen la referencia a la venta.
 
-**Respuesta:**
+**Respuesta:** Si una devolucion debe de vincularse a una venta registrada. pero como sera relacionada con la venta??
 
 **47. ¿La devolución parcial se registra seleccionando productos y cantidades o introduciendo un importe libre?** ¿Se puede reembolsar solo una parte del precio de un plato o un componente de un combo?
 
-**Respuesta:**
+**Respuesta:** Se puede reembolzar productos bajo el criterio de la cajera, componentes de un plato no lo creo..... digo ya lo a probado o quien sabe que cosas le ha hecho....
 
 **48. ¿Aceptas calcular devoluciones con los precios originales y limitar el acumulado a lo vendido y cobrado?** Esto impide devolver dos veces el mismo importe o cantidad.
 
-**Respuesta:**
+**Respuesta:** No es necesario hacer el calculo de devolucion, solo se toma el valor de la transaccion con el cual se registro la venta para hacer la devolucion y ya
 
 **49. ¿Puede devolverse una venta de otro turno, otra caja o sucursal?** ¿Existe un plazo máximo o se deja a criterio de la cajera? El egreso se asignaría a la caja que entrega el efectivo.
 
-**Respuesta:**
+**Respuesta:** Solo se puede hacer la devolucion dentro del mismo turno, no se puede hacer la devolucion de una venta de otro turno, otra caja o sucursal
 
 **50. Si se registra una devolución por error, ¿cómo se corrige?** Describe también qué hacer si el reembolso se registró, pero aún no se entregó el dinero.
 
-**Respuesta:**
+**Respuesta:* Si se realizo el registro prematuramente, para revertirlo se hace una 2da transaccion anulando la anterior para que el saldo quede igual al momento de hacer la devolucion
 
 ## 8. Consumos internos, cortesías e informes
 
 **51. ¿El consumo del personal y las cortesías se registran seleccionando platos y cantidades para aplicar su receta?** ¿Se identifica al beneficiario? ¿También se permiten consumos directos de insumos?
 
-**Respuesta:**
+**Respuesta:** Para el consumo del personal si se registra al beneficiario, y tambien se registra el plato que se llego a consumir lo mismo con las corteasias, Si tambien se permiten consumos directos de insumos y de productos tambien, se identifica al beneficiario y se registra el consumo del personal y las cortesías seleccionando platos y cantidades para aplicar su receta.
 
 **52. Confirma el contenido del informe de consumo de insumos.** Propuesta: seleccionar insumo y período y mostrar saldo inicial, entradas, consumo por plato/variante/combo/extra, consumos del personal, cortesías, mermas, ajustes y saldo final, con responsables. ¿Qué más necesitas y puede verlo la cajera para todos los turnos de su sucursal?
 
-**Respuesta:**
+**Respuesta:** acepto la propuestas, el que puede ver esto es la cajer y el dueño del lugar
 
 **53. ¿Una jornada termina a medianoche o al cerrar la operación del restaurante?** Ejemplo: una venta a las 00:30 pertenece al día calendario nuevo o a la jornada iniciada la tarde anterior. Esto afecta reportes y números de orden.
 
-**Respuesta:**
+**Respuesta:** Una jornada termina al hacer el cierre de caja, el luger tiene horarios irregulares aveces cierra a las 23 otras a las 00 y otras ni abre jajajajaja
 
 **54. ¿Aceptas usar explícitamente la zona horaria America/La_Paz para la operación comercial, aunque el servidor tenga otra configuración?** El formato visual DD-MM-YYYY ya está definido.
 
-**Respuesta:**
+**Respuesta:** acepto la zona horaria America/La_Paz para la operación comercial, aunque el servidor tenga otra configuración 
 
 **55. ¿Cuándo se asigna el número de orden: al crear el pedido o al cobrar?** ¿Se aceptan huecos si se descarta un pedido? ¿Cómo deben verse sucursal y jornada junto al número para distinguir órdenes repetidas entre días?
 
-**Respuesta:**
+**Respuesta:** al cobrar, se aceptan huecos si se descarta un pedido, se debe de ver el nombre de la sucursal y la jornada sera la fecha y hora del pedido, asi no se ven repetidos
 
 **56. Confirma las cifras de los informes financieros.** Propuesta: ventas brutas; devoluciones del período; ventas netas = ventas brutas − devoluciones; resultado estimado = ventas netas − gastos registrados. Fondos iniciales y aportes del dueño se muestran como movimientos de efectivo, sin contarlos como ventas. ¿Hay alguna excepción?
 
-**Respuesta:**
+**Respuesta:** Sobre los informes financieros, quisiera emitir los 5 estados financieros y manejar un libro diario de tres columnas, uno para cada sucursal y tambien los 5 estados financieros por sucursal
 
 **57. ¿Qué reportes son obligatorios en la primera entrega y cuáles pueden venir después?** Indica si todos requieren PDF, Excel y gráficos desde el inicio. ¿El comprobante interno de una venta debe descargarse aunque no haya impresora?
 
