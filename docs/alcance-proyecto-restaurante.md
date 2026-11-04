@@ -4,7 +4,7 @@
 
 Definir el alcance funcional y técnico de un sistema para un restaurante de comida rápida, empezando por el backend. El sistema debe permitir administrar el menú, registrar ventas y gastos, y mantener un inventario persistente con historial de movimientos.
 
-Este documento define el alcance conocido y mantiene al final las preguntas pendientes necesarias para cerrar el modelo de menú, recetas, inventario, pagos y devoluciones.
+Este documento consolida las decisiones conocidas para el MVP. Las decisiones todavía abiertas se identificarán explícitamente en la sección de próximos pasos.
 
 ## 2. Decisiones conocidas
 
@@ -59,7 +59,7 @@ Esto todavía no constituye autenticación de usuario lista para operar: faltan 
 - Crear, consultar, actualizar y archivar platos.
 - Datos iniciales: nombre, descripción, precios configurados, disponibilidad e imagen almacenada en el servidor.
 - Al registrar una venta, guardar el precio vigente configurado en el menú y el importe calculado para cada línea como fotografía de esa venta. No se requiere un historial de cambios de precios en el catálogo.
-- Permitir categorías, variantes con precio propio y combos; sus reglas de composición y consumo se precisarán con las preguntas pendientes.
+- Permitir categorías, variantes y combos. Las variantes son opciones del plato y pueden tener precio y receta propios; las elecciones obligatorias del combo también afectan la receta. Extras y sustituciones se administran como opciones con su consumo de inventario.
 
 ### 5.2 Inventario
 
@@ -84,14 +84,16 @@ Esto todavía no constituye autenticación de usuario lista para operar: faltan 
 - Registrar uno o varios pagos por venta, permitiendo dividir el total entre efectivo y QR. Para efectivo, basta registrar que el pago se completó; no se guardan el monto entregado ni el cambio.
 - No procesar ni almacenar datos de tarjetas mientras no exista integración autorizada con un proveedor.
 - Consultar ventas por fecha, estado, cajero, número de orden, producto y forma de pago.
-- Gestionar devoluciones como operación distinta a una anulación. En el alcance actual se registrarán devoluciones con motivo y su efecto en ventas, caja e inventario; no habrá una operación de anulación.
-- Abrir y cerrar caja por turno, registrar fondo inicial para cambio y movimientos de efectivo, calcular el saldo esperado y compararlo con el efectivo contado al cierre.
+- Gestionar devoluciones completas o parciales como operaciones distintas a una anulación; la devolución parcial queda a criterio de la cajera según el producto. Toda devolución se reembolsa en efectivo, exige descripción del motivo y no repone alimentos preparados al inventario.
+- Abrir y cerrar caja por turno, registrar fondo inicial y movimientos de efectivo, calcular el efectivo esperado y compararlo con el contado. Se permite cerrar con diferencia si se registra el motivo; el administrador puede identificar el cierre y quién lo realizó.
+- Al confirmar el pago, consultar los precios vigentes y mostrar el total actualizado antes de completar el cobro. La venta conserva los importes confirmados como fotografía histórica.
 
 ### 5.5 Gastos e informes
 
 - Registrar gastos con importe, fecha, categoría y descripción.
 - Consultar ventas, gastos y diferencia en un período.
-- Definir si informes son por fecha de operación o fecha de registro y cómo tratar devoluciones.
+- Registrar gastos de sucursal en efectivo; estos reducen el efectivo esperado de la caja correspondiente. Los pagos QR son ingresos de ventas y no se usan para egresos.
+- Registrar devoluciones en los ingresos del día en que se procesan.
 - Considerar estos resultados como control operativo; requisitos contables/fiscales deben aclararse por separado.
 
 ### 5.6 Usuarios, permisos y auditoría
@@ -267,7 +269,7 @@ Esto todavía no constituye autenticación de usuario lista para operar: faltan 
    **Respuesta:** Un modal de color rojo o naranja mostrando un mensaje de alerta, especificando que hay minimos
 
 33. ¿Se necesita historial de inventario valorizado y costo promedio por artículo?
-   **Respuesta:**
+   **Respuesta:** Sí. Se requiere historial de inventario valorizado y costo promedio por artículo para informes y análisis. El método exacto de cálculo del costo promedio deberá definirse al diseñar compras y movimientos.
 
 34. ¿Se controlarán inventarios por sucursal o ubicación física?
    **Respuesta:** Si seria de contemplarlo por sucursal, por ahora solo hay una sucursal pero el negocio quiere una 2da sucursal asi que si se debe de contemplar para una sucursal diferente
@@ -314,7 +316,7 @@ Esto todavía no constituye autenticación de usuario lista para operar: faltan 
    **Respuesta:** No. En este alcance no existirá una operación de anulación; se gestionarán devoluciones, que son operaciones distintas.
 
 48. ¿Quién puede registrar una devolución y qué datos requiere?
-   **Respuesta:** La administradora y la cajera podrán procesar devoluciones sin autorización previa. La devolución deberá quedar registrada como una operación propia, vinculada a la venta cuando corresponda y con motivo obligatorio. Su efecto sobre caja e inventario se precisará en las preguntas adicionales.
+   **Respuesta:** La administradora y la cajera podrán procesar devoluciones sin autorización previa. La devolución deberá quedar registrada como una operación propia, vinculada a la venta cuando corresponda, con descripción obligatoria y reembolso completo en efectivo. Las devoluciones parciales aplican solo a ciertos productos, a criterio de la cajera. Una devolución no reingresa alimentos preparados al inventario.
 
 49. ¿Cómo se tratarán descuentos, promociones, propinas, impuestos y cargos de delivery?
    **Respuesta:** Por ahora no se incluirán descuentos, promociones, propinas, impuestos ni cargos de delivery. La pasarela de pago tampoco forma parte del alcance actual.
@@ -329,15 +331,15 @@ Esto todavía no constituye autenticación de usuario lista para operar: faltan 
    **Respuesta:** Si, se necesita apertura y cierre de caja por turno
 
 52. ¿El sistema debe calcular el efectivo esperado y registrar el efectivo contado?
-   **Respuesta:** Sí. Al cerrar la caja, el sistema calculará el efectivo esperado considerando el fondo inicial, la porción en efectivo de las ventas y los movimientos de efectivo registrados. La cajera ingresará el efectivo contado; el sistema mostrará si cuadra y la diferencia respecto al monto esperado.
+   **Respuesta:** Sí. Al cerrar la caja, el sistema calculará el efectivo esperado considerando el fondo inicial, la porción en efectivo de las ventas y los ingresos y egresos de efectivo registrados. La cajera ingresará el efectivo contado; el sistema mostrará la diferencia. Se permitirá cerrar aunque exista una diferencia, pero será obligatorio registrar el motivo. El cierre quedará identificado con el nombre de quien lo realizó y se mostrará al administrador con su diferencia.
 
 53. ¿Se anotarán retiros, ingresos manuales, fondos iniciales o depósitos durante el turno?
-   **Respuesta:** Sí. Cada turno permitirá registrar el fondo inicial de efectivo destinado a dar cambio, ingresos manuales, retiros y depósitos. Cada movimiento guardará monto, fecha, hora, tipo, motivo y usuario responsable, y participará en el cálculo del saldo esperado al cierre.
+   **Respuesta:** Sí. Cada turno permitirá registrar el fondo inicial de efectivo destinado a dar cambio, ingresos manuales, retiros y depósitos de efectivo. Cada movimiento guardará monto, fecha, hora, tipo, motivo y usuario responsable, y participará en el cálculo del saldo esperado al cierre. Los pagos QR cuentan como ingresos de venta, pero no como efectivo disponible en caja; los gastos y demás egresos de la sucursal se pagan en efectivo.
 
 54. ¿Qué tipos/categorías de gastos necesita registrar el negocio?
    **Respuesta:** El sistema deberá permitir registrar y clasificar los gastos del negocio en categorías como servicios básicos, alquiler, personal, transporte, mantenimiento, insumos, publicidad, impuestos y otros gastos operativos. Además, deberá permitir crear, modificar y administrar categorías personalizadas según las necesidades del negocio.
 
-Cada gasto deberá registrar su monto, fecha, categoría, descripción, método de pago y usuario responsable, facilitando la generación de reportes y el control financiero.
+Cada gasto deberá registrar su monto, fecha, categoría, descripción y usuario responsable, facilitando la generación de reportes y el control financiero. En el alcance actual, los gastos de la sucursal se pagan en efectivo y afectan el efectivo esperado de la caja correspondiente.
 
 55. ¿Los gastos requieren comprobante o imagen adjunta?
    **Respuesta:** El sistema deberá permitir adjuntar comprobantes o imágenes como respaldo de los gastos registrados, aceptando archivos en formatos JPG, PNG y PDF.
@@ -440,14 +442,7 @@ Los permisos de cada rol serán configurables por módulo. Inicialmente solo se 
    **Respuesta:** La zona horaria sera la del servidor y el formato de fecha sera DD-MM-YYYY
 
 73. ¿Qué disponibilidad se espera y cuánto tiempo de interrupción es aceptable?
-   **Respuesta:**
-    El sistema deberá estar disponible durante el horario de atención del negocio, garantizando la continuidad de las operaciones de ventas, caja e inventario.
-
-Se establece como objetivo una disponibilidad mínima del 99 % durante el horario comercial.
-
-Ante interrupciones menores, se procurará restablecer el servicio en un tiempo máximo de 30 minutos. En caso de fallas mayores, se deberá contar con procedimientos de recuperación y respaldo de la información.
-
-El sistema deberá minimizar las interrupciones por mantenimiento, programándolas preferentemente fuera del horario de atención al público.
+   **Respuesta:** La disponibilidad objetivo y los tiempos de recuperación no se definirán en esta etapa. Se revisarán más adelante, al elegir la infraestructura y el presupuesto de operación.
 
 74. ¿Se necesitará integrar impresora de tickets, lector de códigos o cajón de dinero?
    **Respuesta:** No por ahora
@@ -474,13 +469,13 @@ El sistema deberá minimizar las interrupciones por mantenimiento, programándol
 - El registro de venta no requiere pasarela de pago.
 - El frontend podrá descubrir operaciones y formatos mediante documentación OpenAPI.
 - Una venta descuenta las cantidades definidas por la receta vigente y se bloquea con un aviso si algún insumo queda insuficiente.
-- El cierre de caja compara el efectivo esperado con el efectivo contado e informa la diferencia.
+- El cierre de caja compara el efectivo esperado con el efectivo contado; si existe diferencia, permite cerrar con motivo y muestra quién realizó el cierre.
 - Los pagos de una venta pueden dividirse entre efectivo y QR y deben cubrir el total.
 - Las devoluciones se registran como operaciones distintas de las ventas; en esta etapa no existe anulación de ventas.
 
-## 11. Preguntas pendientes: menú, recetas, inventario, pagos y devoluciones
+## 11. Decisiones detalladas: menú, recetas, inventario, pagos y devoluciones
 
-Estas preguntas detallan cómo se conectan los artículos vendibles con los insumos. Las respuestas son necesarias antes de definir el modelo de datos y las reglas automáticas de descuento.
+Estas preguntas y respuestas detallan cómo se conectan los artículos vendibles con los insumos y forman parte de las reglas acordadas para definir el modelo de datos y los descuentos automáticos.
 
 ### A. Estructura del menú
 
@@ -541,15 +536,15 @@ Estas preguntas detallan cómo se conectan los artículos vendibles con los insu
 
 14. ¿La cajera podrá cambiar la receta activa cuando cambien las porciones, y desde qué momento se aplicará a nuevas ventas?
 
-**R:** Si la cajera podra cambiar la receta activa en medio de una venta pero solo sera un cambio temporal, las recetas programadas con anterioridad seguiran aplicandose
+**R:** La cajera podrá aplicar una modificación temporal de receta a una venta específica. Esta modificación no cambiará la receta original ni afectará las ventas posteriores; las demás ventas seguirán usando la receta configurada vigente.
 
 15. Si una venta se devuelve después de preparar el producto, ¿se repondrá el inventario automáticamente o la devolución será solo financiera? ¿Se decidirá caso por caso?
 
-**R:** Solo sera financiera, en este caso como es un restaurante no se puede devolver las cosas al inventario.....
+**R:** La devolución será solo financiera. Los alimentos preparados no se devuelven al inventario.
 
 16. En devoluciones parciales, ¿se devolverán al inventario solo los componentes no preparados o se registrará el retorno íntegro del producto?
 
-**R:** No las devoluciones parciales no aplican en un restaurante por higiene....
+**R:** No se devuelve ningún insumo al inventario por una devolución, porque los alimentos preparados no pueden reutilizarse por razones de higiene. Las devoluciones parciales se permiten solo para ciertos productos, a criterio de la cajera, y se reembolsan en efectivo.
 
 
 ### C. Compras, mermas y conteo
@@ -578,26 +573,56 @@ Estas preguntas detallan cómo se conectan los artículos vendibles con los insu
 
 22. Para pagos mixtos, ¿la cajera ingresará cuánto se pagó por QR y el sistema calculará el resto como efectivo?
 
-**R:** 
+**R:** En estas situaciones el sistema no calculará el resto como efectivo, sino que se deberá ingresar manualmente el tipo de pago restante ya sea efectivo o QR.
 
 23. Si se devuelve una venta pagada con QR y efectivo, ¿cómo se registrará el importe devuelto y cómo se repartirá entre los métodos de pago originales?
+
+   **R:** Toda devolución, incluso de una venta pagada total o parcialmente por QR, se reembolsa íntegramente en efectivo.
+
 24. ¿Una devolución podrá ser parcial (solo algunos productos o cantidades) o siempre incluirá toda la venta?
+
+**R:** Puede ser completa o parcial. La devolución parcial solo aplica a ciertos productos y queda a criterio de la cajera. Tanto la devolución completa como la parcial se reembolsa íntegramente en efectivo. La descripción del motivo es obligatoria.
+
 25. ¿Qué motivos de devolución se ofrecerán y cuáles requerirán descripción obligatoria?
+
+**R:** Los motrivos lo dejamos libre puede ser por cualquier motivo, la descripcion si se pedira en el momento de la devolucion
+
 26. ¿Una devolución de comida ya preparada vuelve a ingresar algún insumo al inventario, o solo se registra como salida financiera/ajuste con motivo?
+
+**R:** No vuelve a ingresar ningún insumo al inventario. Se registra la devolución como una operación financiera vinculada a la venta cuando corresponda, con la descripción del motivo.
+
 27. ¿Las devoluciones se descuentan de los ingresos del día en que se procesan o del día de la venta original?
+
+**R:** las devoluciones se procesan de los ingresos del dia en que se procesan, generalmente no hay devoluciones de la semana pasada, las devoluciones o reclamos se hacen al momento
+
 28. ¿Los gastos pagados en efectivo se descuentan automáticamente del saldo de caja del turno? ¿Y los pagados por QR?
+
+**R:** Los gastos se registran en la fecha en que ocurren y todos los gastos de la sucursal se pagan en efectivo. Los pagos QR solo representan ingresos de ventas y no se usan para pagar gastos ni otros egresos. Por tanto, los gastos reducen el efectivo esperado de la caja correspondiente.
+
 
 ### E. Precios, orden y cierre
 
 29. ¿El precio de cada línea se fija al crear el pedido o se consulta al confirmar el pago? ¿Debe conservarse aunque el precio del menú cambie antes del pago?
+
+**R:** El precio no se fija al crear el pedido. Al confirmar el pago, el sistema consulta el precio vigente del menú, actualiza el total y muestra el importe actualizado para que la cajera lo confirme con el cliente antes de completar el cobro. La venta conserva como fotografía histórica los precios usados al confirmarla.
+
 30. ¿El sistema asignará números de orden consecutivos por sucursal y jornada, o habrá otra convención?
+
+**R:** El sistema asignará números de orden consecutivos por sucursal y jornada
+
 31. ¿Se permitirá más de una caja/turno abierto simultáneamente en la misma sucursal?
+
+**R:** Si se llegara a permitir más de una sesion de caja abierta simultaneamente en una sucursal, igual realizara la apertura de caja
+
 32. Si el efectivo contado no coincide con el esperado, ¿se permitirá cerrar la caja dejando registrada la diferencia y un motivo?
+
+**R:** Se permitirá cerrar la caja aunque el efectivo contado no coincida con el esperado. La cajera deberá registrar un motivo obligatorio para la diferencia. El cierre mostrará claramente el monto esperado, el monto contado, la diferencia y el nombre de la persona que lo cerró; el administrador podrá consultar e identificar los cierres con diferencia.
+
 
 
 ## 12. Próximo paso
 
-Completar las preguntas de la sección 11 sobre composición de menú, recetas, conversiones, pagos y devoluciones. Con esas respuestas se puede cerrar el modelo de datos y el contrato inicial de endpoints. Después se puede mover el proyecto a `backend/` y acordar las herramientas del frontend sin mezclar sus dependencias.
+Las respuestas de la sección 11 ya definen las reglas principales de menú, recetas, inventario, pagos, devoluciones y caja. El siguiente paso es revisar las decisiones que aún requieren precisión (por ejemplo, cálculo del costo promedio y reglas detalladas de sucursales), cerrar el modelo de datos y el contrato inicial de endpoints. Después se puede mover el proyecto a `backend/` y adaptar la plantilla Vue con Vite y TypeScript existente en `frontend/`. La disponibilidad y los tiempos de recuperación quedan para una etapa posterior.
 
 ## Nota técnica
 
