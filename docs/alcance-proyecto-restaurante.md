@@ -1,5 +1,7 @@
 # Alcance del sistema de restaurante
 
+> Documento de antecedentes. Para el orden de ejecución y las decisiones posteriores consolidadas, consultar el [plan de implementación por etapas](plan-implementacion-por-etapas.md), que prevalece sobre las contradicciones históricas de este documento.
+
 ## 1. Propósito
 
 Definir el alcance funcional y técnico de un sistema para un restaurante de comida rápida, empezando por el backend. El sistema debe permitir administrar el menú, registrar ventas y gastos, y mantener un inventario persistente con historial de movimientos.

@@ -51,7 +51,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, res.restaurante.restaurante.acceso.AccesoService accesoService) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> { })
@@ -60,20 +60,20 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/v1/auth/**", "/error", "/actuator/health").permitAll()
+                        .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/initial-admin", "/api/v1/openapi/**", "/api/v1/docs/**", "/swagger-ui/**", "/v3/api-docs/**", "/error", "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.getWriter().write("{\"error\":\"unauthorized\",\"message\":\"Autenticación requerida\"}");
+                            response.setContentType("application/problem+json;charset=UTF-8");
+                            response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"No autenticado\",\"status\":401,\"detail\":\"Autenticación requerida\"}");
                         })
                         .accessDeniedHandler((request, response, exception) -> {
                             response.setStatus(HttpStatus.FORBIDDEN.value());
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.getWriter().write("{\"error\":\"forbidden\",\"message\":\"Permiso insuficiente\"}");
+                            response.setContentType("application/problem+json;charset=UTF-8");
+                            response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"Acceso denegado\",\"status\":403,\"detail\":\"Permiso insuficiente\"}");
                         }))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, accesoService), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }

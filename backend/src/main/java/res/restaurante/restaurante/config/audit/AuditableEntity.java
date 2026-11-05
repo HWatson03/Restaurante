@@ -17,23 +17,23 @@ import jakarta.persistence.MappedSuperclass;
 @EntityListeners(AuditingEntityListener.class)
 public abstract class AuditableEntity {
     @CreatedDate
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+    @Column(name = "fecha_creacion", nullable = false, updatable = false)
+    private Instant fechaCreacion;
 
     @CreatedBy
-    @Column(name = "created_by", updatable = false)
-    private Long createdBy;
+    @Column(name = "id_creado_por", updatable = false)
+    private Long idCreadoPor;
 
     @LastModifiedDate
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    @Column(name = "fecha_actualizacion", nullable = false)
+    private Instant fechaActualizacion;
 
     @LastModifiedBy
-    @Column(name = "updated_by")
-    private Long updatedBy;
+    @Column(name = "id_actualizado_por")
+    private Long idActualizadoPor;
 
-    public Instant getCreatedAt() { return createdAt; }
-    public Long getCreatedBy() { return createdBy; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public Long getUpdatedBy() { return updatedBy; }
+    public Instant getFechaCreacion() { return fechaCreacion; }
+    public Long getIdCreadoPor() { return idCreadoPor; }
+    public Instant getFechaActualizacion() { return fechaActualizacion; }
+    public Long getIdActualizadoPor() { return idActualizadoPor; }
 }

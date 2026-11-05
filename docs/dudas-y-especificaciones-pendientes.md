@@ -1,5 +1,7 @@
 # Dudas y especificaciones pendientes — Yaps
 
+> Respuestas conservadas como antecedentes. Las decisiones posteriores y el orden de ejecución están consolidados en el [plan de implementación por etapas](plan-implementacion-por-etapas.md). La pregunta 12 sigue pendiente por falta de información.
+
 Documento de trabajo para completar [el alcance original](alcance-proyecto-restaurante.md). Las preguntas provienen de la auditoría funcional y técnica. Las propuestas indicadas aquí todavía no son decisiones aprobadas.
 
 Responde debajo de cada pregunta. Puedes escribir «acepto la propuesta» donde exista una o «propón tú» cuando prefieras delegar la decisión. No es necesario conocer términos técnicos.
@@ -187,7 +189,7 @@ Responde debajo de cada pregunta. Puedes escribir «acepto la propuesta» donde 
 
 **41. ¿Qué pasa con el dinero al cerrar?** ¿Se retira todo, se deja un fondo para el siguiente turno o se registra cuánto se entrega al dueño? ¿El fondo siguiente se introduce manualmente o procede del cierre anterior?
 
-**Respuesta:** El dinero se deja en caja, 
+**Respuesta:** El dinero se deja en caja, el dueño se lo lleva en cuanto el tiempo o a que cantidad solo espera a que se junte cierta cantidad y ya con eso
 
 **42. En los movimientos de caja, ¿qué significa «depósito» para el negocio?** Puede ser dinero añadido al cajón o dinero retirado para depositar en banco; necesitamos definir claramente la dirección de cada movimiento.
 
@@ -255,55 +257,90 @@ Responde debajo de cada pregunta. Puedes escribir «acepto la propuesta» donde 
 
 **57. ¿Qué reportes son obligatorios en la primera entrega y cuáles pueden venir después?** Indica si todos requieren PDF, Excel y gráficos desde el inicio. ¿El comprobante interno de una venta debe descargarse aunque no haya impresora?
 
-**Respuesta:**
+**Respuesta:** Un reportes de ventas por rango de fechas o diario, En que fecha fue generado y por cual persona fue generado
+
+| Un indicador | Valor |
+| --- | --- |
+| Ventas brutas |  |
+| Ventas netas |  |
+| Total |  |
+
+| vemtas por dia| odenes | total |
+| --- | --- | --- |
+| fecha | N° de ordenes | Total en Bs|
+
+| Pagos por metodo (Neto)| cantidad | total neto |
+| --- | --- | --- |
+| Pago en efectivo|  |
+| Pago por QR|  |
+| Consumo Personal|  |
+
+| Top productos | cantidad | total |
+| --- | --- | -- |
+|Pollo broster |  |  |
+|Combo sips 2|  |  |
+| Pollo a la canaste |||
+
+
+Consumo Personal sin cargo
+
+| Fecha | Personal | CI | Orden | Productos |
+| --- | --- | --- | --- | --- |
+
+
+
+Y al final un extracto de las ventas por sucursal
 
 ## 9. Sucursales, usuarios y permisos
 
 **58. ¿Menú, recetas, precios, proveedores y categorías se comparten entre sucursales o pueden diferir?** El inventario por sucursal ya está confirmado.
 
-**Respuesta:**
+**Respuesta:** Si se comparten entre sucursales, sin embargo una sucursal puede tener recetas, precios, proveedores y categorías diferentes a las de otras sucursales.
 
 **59. ¿Un usuario puede trabajar en varias sucursales?** ¿Elige una al entrar? ¿El administrador necesita consultar resultados consolidados y por sucursal?
 
-**Respuesta:**
+**Respuesta:** Si, un usuario puede trabajar en varias sucursales. Ingresa a la sucursal asignada(La asignacion lo hace el dueño) y el administrador puede consultar resultados consolidados y por sucursal.
 
 **60. Completa los permisos de la cajera que no están suficientemente precisos.** Indica si puede administrar recetas, unidades y equivalencias, proveedores, categorías, mínimos de stock y opciones del menú; y si puede consultar inventario y consumos de turnos de otras personas. La administración de usuarios y configuración general sigue reservada al administrador.
 
-**Respuesta:**
+**Respuesta:** Si puede administrar recetas, unidades y equivalencias, proveedores, categorías, mínimos de stock y opciones del menú; y si puede consultar inventario y consumos de turnos de otras personas.
+
+**Nota:** En el sistema se debe de acoplar permisos por usuarios modulares, me dejo entender es decir, a este usuario le vamos a dar permiso al modulo de ventas, generacion de reportes e inventarios, pero al dia siguiente, es necesario un nuevo rol denominado supervisor, que tenga acceso solo al inventario, despues se quiere crear un nuevo rol denominado cocinero, y solo este debera de tener acceso al modulo de recetas, quien puede revocar, dar permisos o modificar los permisos de un rol para los modulos es el administrador
+Eso es posible?? dime que si Permisos por usuarios y modulares
 
 **61. ¿La recuperación de acceso la realiza el administrador restableciendo la contraseña o habrá recuperación automática?** ¿Es necesario recuperar también el nombre de usuario? ¿Cómo se crea el primer administrador?
 
-**Respuesta:**
+**Respuesta:** La recuperación de acceso la realiza el administrador restableciendo la contraseña. No es necesario recuperar también el nombre de usuario. El primer administrador se crea al iniciar el sistema. La contraseña de recuperacion sera un hash, el personal puede cambiar su contraseña si quiere despues
 
 **62. ¿Después de cuántos minutos de inactividad se cierra sesión?** ¿Se conserva el pedido en curso? ¿Desactivar un usuario debe cerrar inmediatamente sus sesiones abiertas?
 
-**Respuesta:**
+**Respuesta:** La sesion se cierra despues de 30 minutos de inactividad. Se conserva el pedido en curso. Desactivar un usuario debe cerrar inmediatamente sus sesiones abiertas.
 
 ## 10. Alcance, archivos y puesta en marcha
 
 **63. ¿La importación Excel del MVP incluye solo menú o también variantes, recetas e inventario inicial?** ¿Debe rechazar todo el archivo ante errores o importar las filas válidas? ¿Cómo identifica duplicados?
 
-**Respuesta:**
+**Respuesta:** La importación Excel del MVP incluye solo menú, variantes, recetas e inventario inicial. Debe rechazar todo el archivo ante errores. Identifica duplicados por el campo de nombre. hay que generar una plantilla para que el personal pueda importar los datos.
 
 **64. ¿Cuántas imágenes o comprobantes se permiten por registro y de qué tamaño máximo?** Los comprobantes JPG, PNG y PDF y las fotos en el servidor ya están definidos. Puedes delegar los límites técnicos.
 
-**Respuesta:**
+**Respuesta:** Se perimite hasta un maximo de 3 imagenes en un comprobante, solo imagnes, internamente lo vamos a convertir a .webp, las imagenes subidas seran de un tamaño maximo de 10 mb por archivo.
 
 **65. Para respaldos diarios, ¿cuánto tiempo deben conservarse y dónde se guardarán fuera del servidor principal?** ¿Se incluirán base de datos, fotos y comprobantes? ¿Quién verificará que puedan recuperarse?
 
-**Respuesta:**
+**Respuesta:** a definir, aun no esta en produccion
 
 **66. ¿Se guardará indefinidamente el historial de ventas, caja e inventario o habrá una política de archivo?** ¿Quién puede consultar períodos antiguos?
 
-**Respuesta:**
+**Respuesta:** El historial de ventas se guardara anualmente, quien puede consultar los archivos antiguos sera el dueño o el usuario al que se haya otorgado el permiso.
 
 **67. ¿Qué incluye exactamente la primera entrega utilizable y cuál es la fecha objetivo vigente, con año?** El documento menciona el 5 de noviembre, pero falta ligar esa fecha a un alcance concreto.
 
-**Respuesta:**
+**Respuesta:** La primera entrega utilizable incluye menú con precios, recetas, equivalencias, stock inicial, proveedores, usuarios y fondos de caja. La fecha objetivo vigente es el 5 de noviembre de 2026
 
 **68. ¿Qué datos reales estarán disponibles para iniciar?** Menú con precios, recetas, equivalencias, stock inicial, proveedores, usuarios y fondos de caja. Indica quién los preparará y validará.
 
-**Respuesta:**
+**Respuesta:** El menu sin precios por el momento, solo eso y algunas recetas nada mas
 
 ## 11. Especificaciones técnicas que debe completar el diseño
 

@@ -3,6 +3,7 @@ package res.restaurante.restaurante.config.security;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 
@@ -36,19 +37,44 @@ public class JwtService {
     }
 
     public String createAccessToken(Long userId, String subject, String role) {
-        return createToken(userId, subject, role, "access", accessExpirationMs);
+        return createAccessToken(userId, subject, role, UUID.randomUUID(), null, 0L);
+    }
+
+    public String createAccessToken(Long userId, String subject, String role, UUID sessionId,
+                                    Long branchId, long securityVersion) {
+        return createToken(userId, subject, role, "access", accessExpirationMs, sessionId, branchId, securityVersion);
     }
 
     public String createRefreshToken(Long userId, String subject, String role) {
-        return createToken(userId, subject, role, "refresh", refreshExpirationMs);
+        return createRefreshToken(userId, subject, role, UUID.randomUUID());
     }
 
-    private String createToken(Long userId, String subject, String role, String type, long lifetimeMs) {
+    public String createRefreshToken(Long userId, String subject, String role, UUID sessionId) {
+        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, null, 0L);
+    }
+
+    public String createRefreshToken(Long userId, String subject, String role, UUID sessionId,
+                                     Long branchId, long securityVersion) {
+        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, branchId, securityVersion);
+    }
+
+    public JwtUser parseRefreshToken(String token) {
+        return parseToken(token, "refresh");
+    }
+
+    public long accessExpirationMs() { return accessExpirationMs; }
+    public long refreshExpirationMs() { return refreshExpirationMs; }
+
+    private String createToken(Long userId, String subject, String role, String type, long lifetimeMs,
+                               UUID sessionId, Long branchId, long securityVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(subject)
                 .claim("uid", userId)
                 .claim("role", role)
+                .claim("sid", sessionId.toString())
+                .claim("bid", branchId)
+                .claim("sv", securityVersion)
                 .claim("type", type)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(lifetimeMs)))
@@ -57,16 +83,25 @@ public class JwtService {
     }
 
     public JwtUser parseAccessToken(String token) {
+        return parseToken(token, "access");
+    }
+
+    private JwtUser parseToken(String token, String expectedType) {
         Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-        if (!"access".equals(claims.get("type", String.class))) {
-            throw new JwtException("El token no es de acceso");
-        }
+        if (!expectedType.equals(claims.get("type", String.class))) throw new JwtException("Tipo de token inválido");
         Object rawId = claims.get("uid");
         Long userId = rawId instanceof Number number ? number.longValue() : null;
         String role = claims.get("role", String.class);
-        if (userId == null || role == null || role.isBlank()) {
+        String rawSessionId = claims.get("sid", String.class);
+        Number rawVersion = claims.get("sv", Number.class);
+        if (userId == null || role == null || role.isBlank() || rawSessionId == null || rawVersion == null) {
             throw new JwtException("El token no contiene identidad y rol válidos");
         }
-        return new JwtUser(userId, claims.getSubject(), role);
+        UUID sessionId;
+        try { sessionId = UUID.fromString(rawSessionId); }
+        catch (IllegalArgumentException ex) { throw new JwtException("Sesión inválida", ex); }
+        Object rawBranchId = claims.get("bid");
+        Long branchId = rawBranchId instanceof Number number ? number.longValue() : null;
+        return new JwtUser(userId, claims.getSubject(), role, sessionId.toString(), branchId, rawVersion.longValue());
     }
 }

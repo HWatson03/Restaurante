@@ -1,0 +1,958 @@
+openapi: 3.1.0
+info:
+  title: Yaps Restaurante API
+  version: v1
+  description: Contrato versionado de la API del sistema de restaurante.
+servers:
+  - url: /api/v1
+paths:
+  /caja/sucursales/{idSucursal}/sesiones:
+    get:
+      summary: Consultar sesiones de caja de una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Sesiones ordenadas desde la más reciente }
+    post:
+      summary: Abrir caja para un responsable
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fondoInicial]
+              properties:
+                fondoInicial: { type: number, minimum: 0 }
+                idResponsable: { type: integer, format: int64 }
+      responses:
+        '201': { description: Sesión abierta }
+        '409': { description: El responsable ya tiene caja abierta }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}:
+    get:
+      summary: Consultar sesión y saldo esperado
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Caja }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/cerrar:
+    post:
+      summary: Cerrar caja y congelar diferencia y efectivo contado
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [efectivoContado], properties: { efectivoContado: { type: number, minimum: 0 } } }
+      responses:
+        '200': { description: Cierre registrado }
+        '409': { description: Caja ya cerrada }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/{operacion}:
+    post:
+      summary: Registrar depósito o retiro con Idempotency-Key
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: operacion, required: true, schema: { type: string, enum: [depositos, retiros] } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [monto, referencia], properties: { monto: { type: number, exclusiveMinimum: 0 }, referencia: { type: string, maxLength: 160 } } }
+      responses:
+        '201': { description: Movimiento de caja registrado }
+        '409': { description: Efectivo insuficiente o caja cerrada }
+  /caja/sucursales/{idSucursal}/categorias-gasto:
+    get:
+      summary: Listar categorías de gasto
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }]
+      responses: { '200': { description: Categorías de la sucursal } }
+    post:
+      summary: Crear categoría de gasto
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [nombre], properties: { nombre: { type: string, maxLength: 100 } } }
+      responses: { '201': { description: Categoría creada } }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/gastos:
+    post:
+      summary: Registrar gasto y opcionalmente recepcionar artículo controlado
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idCategoria, descripcion, monto, metodoPago]
+              properties:
+                idCategoria: { type: integer, format: int64 }
+                descripcion: { type: string, maxLength: 240 }
+                monto: { type: number, exclusiveMinimum: 0 }
+                metodoPago: { type: string, enum: [EFECTIVO, OTRO] }
+                idProveedor: { type: integer, format: int64 }
+                idProducto: { type: integer, format: int64 }
+                cantidadInventario: { type: number, exclusiveMinimum: 0 }
+                fechaComprobante: { type: string, format: date }
+      responses:
+        '201': { description: Gasto registrado; compra controlada crea recepción en la misma operación }
+        '409': { description: Saldo insuficiente, caja cerrada o clave usada con otros datos }
+  /caja/sucursales/{idSucursal}/gastos:
+    get:
+      summary: Consultar gastos de la sucursal
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }]
+      responses: { '200': { description: Historial de gastos } }
+  /caja/sucursales/{idSucursal}/gastos/{idGasto}/corregir:
+    post:
+      summary: Revertir gasto conservando registro original
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idGasto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [motivo], properties: { motivo: { type: string, maxLength: 240 } } }
+      responses:
+        '200': { description: Gasto corregido mediante reversión vinculada }
+        '409': { description: Caja cerrada o gasto ya corregido }
+  /caja/sucursales/{idSucursal}/gastos/{idGasto}/comprobantes:
+    post:
+      summary: Adjuntar hasta tres imágenes convertidas a WebP, máximo 10 MB cada una
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idGasto, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                archivos: { type: array, maxItems: 3, items: { type: string, format: binary } }
+      responses:
+        '201': { description: Imágenes validadas y almacenadas como WebP }
+        '503': { description: Encoder WebP no disponible en el runtime }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/custodias:
+    get:
+      summary: Consultar efectivo pendiente de retiro tras el cierre
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Custodias de efectivo de la sesión } }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/custodias/{idCustodia}/entregas:
+    post:
+      summary: Registrar retiro del dueño con caja ya cerrada
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idCustodia, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [monto, referencia], properties: { monto: { type: number, exclusiveMinimum: 0 }, referencia: { type: string, maxLength: 160 } } }
+      responses:
+        '200': { description: Efectivo entregado; cierre histórico permanece inalterado }
+        '409': { description: Monto superior a custodia o clave usada con otro contenido }
+  /auth/initial-admin:
+    post:
+      summary: Crear el primer administrador
+      description: Solo funciona mientras no existan usuarios. La contraseña inicial se configura en esta solicitud.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminInicial'
+      responses:
+        '200': { description: Administrador creado y sesión iniciada }
+        '409': { description: La instalación ya tiene usuarios }
+  /auth/login:
+    post:
+      summary: Iniciar sesión
+      responses:
+        '200': { description: Tokens de acceso y renovación }
+        '401': { description: Credenciales incorrectas }
+  /auth/refresh:
+    post:
+      summary: Rotar el token de renovación
+      responses:
+        '200': { description: Tokens rotados }
+        '401': { description: Token revocado, vencido o ya utilizado }
+  /auth/logout:
+    post:
+      summary: Cerrar la sesión actual
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Sesión revocada }
+  /auth/password:
+    post:
+      summary: Cambiar la contraseña actual
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Contraseña cambiada y sesiones anteriores revocadas }
+  /acceso/yo:
+    get:
+      summary: Consultar identidad, sucursal operativa y permisos efectivos
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Identidad y permisos vigentes }
+  /acceso/usuarios:
+    get:
+      summary: Listar usuarios activos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: pagina, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: tamano, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: activo, schema: { type: boolean, default: true } }
+      responses:
+        '200': { description: Página de usuarios }
+        '403': { description: Falta usuarios.consultar }
+    post:
+      summary: Crear usuario y asignar su sucursal inicial
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Usuario creado }
+        '403': { description: Falta usuarios.administrar }
+  /acceso/usuarios/{idUsuario}/activo:
+    patch:
+      summary: Activar o desactivar un usuario
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Estado actualizado y sesiones invalidadas al desactivar }
+        '409': { description: Se intentó desactivar al último administrador }
+  /acceso/usuarios/{idUsuario}/password-temporal:
+    patch:
+      summary: Restablecer contraseña y exigir cambio al usuario
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Contraseña restablecida y sesiones revocadas }
+  /acceso/roles:
+    get:
+      summary: Listar roles activos y permisos
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Roles y permisos asignados }
+    post:
+      summary: Crear rol
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Rol creado }
+  /acceso/roles/{idRol}/permisos:
+    patch:
+      summary: Reemplazar permisos de un rol
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idRol, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Permisos actualizados y sesiones revocadas }
+        '409': { description: Se intentó dejar el sistema sin administrador activo }
+  /acceso/usuarios/{idUsuario}/sucursales/{idSucursal}/excepciones:
+    patch:
+      summary: Permitir, denegar o heredar un permiso individual
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: permiso, required: true, schema: { type: string } }
+        - { in: query, name: efecto, required: true, schema: { type: string, enum: [PERMITIR, DENEGAR, HEREDAR] } }
+      responses:
+        '200': { description: Excepción aplicada y sesiones del usuario revocadas }
+  /acceso/usuarios/{idUsuario}/sucursales/{idSucursal}/permisos:
+    get:
+      summary: Consultar permisos efectivos y su origen para la sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Permisos del rol, excepciones individuales y resultado efectivo }
+  /acceso/usuarios/{idUsuario}/sucursales/{idSucursal}:
+    delete:
+      summary: Quitar una sucursal de un usuario
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Asignación desactivada y sesiones invalidadas }
+  /acceso/usuarios/{idUsuario}/sucursales/{idSucursal}/rol:
+    patch:
+      summary: Cambiar el rol del usuario en una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Rol cambiado y sesiones invalidadas }
+  /acceso/usuarios/{idUsuario}/sucursales/{idSucursal}/operativa:
+    patch:
+      summary: Definir sucursal operativa del usuario
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Sucursal operativa actualizada y sesiones invalidadas }
+  /acceso/roles/{idRol}/datos:
+    patch:
+      summary: Editar nombre y descripción de un rol
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idRol, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Rol actualizado }
+  /acceso/roles/{idRol}:
+    delete:
+      summary: Desactivar un rol no protegido
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idRol, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Rol desactivado y sesiones invalidadas }
+        '409': { description: Rol protegido o último administrador afectado }
+  /acceso/catalogo-permisos:
+    get:
+      summary: Consultar el catálogo de permisos por módulo
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Catálogo de acciones disponibles }
+  /acceso/usuarios/{idUsuario}/sucursales:
+    get:
+      summary: Consultar las sucursales y roles asignados a un usuario
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Asignaciones activas e históricas }
+    post:
+      summary: Asignar al usuario una sucursal adicional
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idUsuario, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Asignación creada }
+  /acceso/sucursales:
+    get:
+      summary: Listar sucursales activas
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Sucursales disponibles }
+    post:
+      summary: Crear sucursal
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Sucursal creada }
+  /catalogo/categorias:
+    get:
+      summary: Listar categorías activas de una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Categorías del catálogo local }
+    post:
+      summary: Crear categoría para una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NombreDescripcion' }
+      responses:
+        '201': { description: Categoría creada }
+  /catalogo/proveedores:
+    get:
+      summary: Listar proveedores de una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Proveedores activos }
+    post:
+      summary: Registrar proveedor en una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '201': { description: Proveedor creado }
+  /catalogo/unidades:
+    get:
+      summary: Listar unidades de medida de una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Unidades activas }
+    post:
+      summary: Crear unidad de medida
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '201': { description: Unidad creada; la escala admite entre cero y seis decimales }
+  /catalogo/productos:
+    get:
+      summary: Listar productos y variantes del catálogo de una sucursal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: pagina, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: tamano, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Productos no archivados, incluidos los inactivos; incluye precios vigentes y estado agotado }
+    post:
+      summary: Crear producto de menú o insumo para una sucursal
+      description: Las modalidades de precio son SALON y DELIVERY opcional. Las opciones especiales quedan pendientes de definir (pregunta 12).
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoCatalogoSolicitud' }
+      responses:
+        '201': { description: Producto creado }
+  /catalogo/productos/{idProducto}:
+    parameters:
+      - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+      - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Consultar producto y variantes
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Producto configurado para la sucursal }
+        '404': { description: Producto fuera de la sucursal o inexistente }
+    put:
+      summary: Editar datos del producto y política de devolución
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Producto actualizado }
+    delete:
+      summary: Archivar producto conservando sus referencias históricas
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Producto archivado }
+  /catalogo/productos/{idProducto}/variantes/{idVariante}/precio:
+    put:
+      summary: Cambiar precio de salón o delivery
+      description: El precio anterior se conserva en el historial y no se modifica.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVariante, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrecioSolicitud' }
+      responses:
+        '200': { description: Nuevo precio vigente }
+  /catalogo/productos/{idProducto}/variantes:
+    post:
+      summary: Añadir variante simple a un producto
+      description: Este recurso no configura extras, sustituciones ni combinaciones pendientes de la pregunta 12.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VarianteSolicitud' }
+      responses:
+        '201': { description: Variante creada sin precio inicial }
+  /catalogo/productos/{idProducto}/agotado:
+    patch:
+      summary: Marcar el producto completo agotado o disponible
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Disponibilidad actualizada en esta sucursal }
+  /catalogo/productos/{idProducto}/variantes/{idVariante}/agotado:
+    patch:
+      summary: Marcar una sola variante agotada o disponible
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVariante, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Disponibilidad de la variante actualizada }
+  /catalogo/productos/{idProducto}/variantes/{idVariante}/precios:
+    get:
+      summary: Consultar el historial de precios de una variante
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVariante, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Precios pasados y vigentes }
+  /catalogo/productos/{idProducto}/recetas:
+    get:
+      summary: Consultar versiones históricas de la receta
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idVarianteProducto, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Versiones inmutables con cantidad y unidad base de cada insumo }
+    post:
+      summary: Crear una nueva versión de receta
+      description: Cada modificación genera una versión nueva. Los componentes deben ser insumos de la misma sucursal con unidad base definida.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecetaVersionSolicitud' }
+      responses:
+        '201': { description: Nueva versión registrada }
+  /catalogo/productos/{idProducto}/foto:
+    put:
+      summary: Reemplazar foto del producto
+      description: Acepta JPEG o PNG hasta 5 MB; el archivo se conserva privado y solo se sirve por esta API autorizada.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '200': { description: Foto validada y almacenada }
+    get:
+      summary: Consultar foto mediante autorización de menú
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Imagen JPEG o PNG sin caché público }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/saldo:
+    get:
+      summary: Consultar saldo físico, reservado, disponible y vencido de un insumo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Saldo de inventario }
+        '403': { description: Falta inventario.consultar }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/movimientos:
+    get:
+      summary: Consultar movimientos recientes de un insumo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: pagina, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: tamano, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: Movimientos de inventario ordenados del más reciente }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/stock-inicial:
+    post:
+      summary: Registrar una sola vez el stock inicial de un insumo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecepcionInventario' }
+      responses:
+        '201': { description: Lote y movimiento inicial registrados }
+        '409': { description: Ya existe historial previo }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/entradas:
+    post:
+      summary: Registrar una recepción con lote y vencimiento opcional
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecepcionInventario' }
+      responses:
+        '201': { description: Entrada registrada de forma idempotente }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/mermas:
+    post:
+      summary: Registrar merma contra lotes vigentes por FEFO
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OperacionInventario' }
+      responses:
+        '201': { description: Merma y movimientos trazables }
+        '409': { description: Stock insuficiente o artículo pausado por conteo }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/ajustes:
+    post:
+      summary: Ajustar stock con motivo obligatorio
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AjusteInventario' }
+      responses:
+        '201': { description: Ajuste registrado como movimiento nuevo }
+  /inventario/sucursales/{idSucursal}/movimientos/{idMovimiento}/revertir:
+    post:
+      summary: Registrar movimiento compensatorio vinculado al original
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idMovimiento, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string, maxLength: 240 }
+      responses:
+        '201': { description: Reversión registrada }
+        '409': { description: Movimiento ya revertido o stock insuficiente }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/reservas:
+    post:
+      summary: Reservar stock disponible por 10 minutos con idempotencia
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservaInventarioSolicitud' }
+      responses:
+        '201': { description: Reserva creada }
+        '409': { description: Stock insuficiente o artículo pausado por conteo }
+  /inventario/sucursales/{idSucursal}/alertas:
+    get:
+      summary: Consultar lotes que vencen en 30 días y artículos bajo el mínimo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Alertas por vencimiento y stock disponible mínimo }
+  /inventario/sucursales/{idSucursal}/conteos:
+    post:
+      summary: Abrir conteo físico para varios artículos y pausar sus movimientos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConteoInventarioSolicitud' }
+      responses:
+        '201': { description: Conteo abierto con cantidades de sistema }
+  /inventario/sucursales/{idSucursal}/conteos/{idConteo}/articulos/{idProducto}:
+    put:
+      summary: Registrar la cantidad física del artículo durante el conteo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idConteo, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CantidadContada' }
+      responses:
+        '200': { description: Detalle de conteo actualizado }
+        '409': { description: Conteo cerrado o artículo ajeno al conteo }
+  /inventario/sucursales/{idSucursal}/conteos/{idConteo}/confirmar:
+    post:
+      summary: Confirmar conteo y registrar diferencias sin borrar historial
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idConteo, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Conteo confirmado y ajustes aplicados }
+  /inventario/sucursales/{idSucursal}/conteos/{idConteo}/cancelar:
+    post:
+      summary: Cancelar un conteo abierto y reanudar movimientos de sus artículos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idConteo, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Conteo cancelado }
+  /inventario/sucursales/{idSucursal}/reservas/{idReserva}/consumir:
+    post:
+      summary: Consumir físicamente una reserva activa
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idReserva, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200': { description: Reserva consumida y movimientos creados }
+  /inventario/sucursales/{idSucursal}/reservas/{idReserva}/liberar:
+    post:
+      summary: Liberar una reserva activa
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idReserva, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Reserva liberada }
+  /inventario/sucursales/{idSucursal}/articulos/{idProducto}/stock-minimo:
+    put:
+      summary: Configurar el umbral mínimo de stock del insumo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StockMinimo' }
+      responses:
+        '200': { description: Umbral actualizado }
+  /inventario/sucursales/{idSucursal}/preparaciones:
+    post:
+      summary: Consumir ingredientes de una versión concreta de receta
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreparacionInventario' }
+      responses:
+        '201': { description: Consumo de preparación registrado por insumo }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    RecepcionInventario:
+      type: object
+      required: [cantidad]
+      properties:
+        cantidad: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        fechaVencimiento: { type: string, format: date, nullable: true }
+        codigoLoteExterno: { type: string, maxLength: 120 }
+        referencia: { type: string, maxLength: 160 }
+    OperacionInventario:
+      type: object
+      required: [cantidad, referencia, motivo]
+      properties:
+        cantidad: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        referencia: { type: string, maxLength: 160 }
+        motivo: { type: string, maxLength: 240 }
+    AjusteInventario:
+      allOf:
+        - $ref: '#/components/schemas/OperacionInventario'
+        - type: object
+          required: [incrementar]
+          properties:
+            incrementar: { type: boolean }
+    ReservaInventarioSolicitud:
+      type: object
+      required: [cantidad, referencia]
+      properties:
+        cantidad: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        referencia: { type: string, maxLength: 160 }
+    ConteoInventarioSolicitud:
+      type: object
+      required: [motivo, idProductos]
+      properties:
+        motivo: { type: string, maxLength: 240 }
+        idProductos:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: { type: integer, format: int64, minimum: 1 }
+    CantidadContada:
+      type: object
+      required: [cantidadContada]
+      properties:
+        cantidadContada: { type: number, minimum: 0, multipleOf: 0.001 }
+    StockMinimo:
+      type: object
+      required: [cantidadMinima]
+      properties:
+        cantidadMinima: { type: number, minimum: 0, multipleOf: 0.001 }
+    PreparacionInventario:
+      type: object
+      required: [idProducto, idRecetaVersion, porciones, referencia]
+      properties:
+        idProducto: { type: integer, format: int64, minimum: 1 }
+        idRecetaVersion: { type: integer, format: int64, minimum: 1 }
+        porciones: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        referencia: { type: string, maxLength: 160 }
+    NombreDescripcion:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 100 }
+        descripcion: { type: string, maxLength: 240 }
+    ProductoCatalogoSolicitud:
+      type: object
+      required: [idSucursal, nombre, tipo]
+      properties:
+        idSucursal: { type: integer, format: int64 }
+        idCategoriaMenu: { type: integer, format: int64, nullable: true }
+        idUnidadBase: { type: integer, format: int64, nullable: true }
+        nombre: { type: string, maxLength: 160 }
+        descripcion: { type: string, maxLength: 600 }
+        tipo: { type: string, enum: [PLATO, INSUMO, PRODUCTO, EXTRA, COMBO] }
+        permiteDevolucion: { type: boolean }
+        permiteReposicion: { type: boolean }
+    VarianteSolicitud:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 100 }
+    PrecioSolicitud:
+      type: object
+      required: [canal, importe]
+      properties:
+        canal: { type: string, enum: [SALON, DELIVERY] }
+        importe: { type: number, minimum: 0, multipleOf: 0.01 }
+    RecetaVersionSolicitud:
+      type: object
+      required: [componentes]
+      properties:
+        idVarianteProducto: { type: integer, format: int64, nullable: true }
+        instrucciones: { type: string, maxLength: 2000 }
+        componentes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [idProductoInsumo, cantidad]
+            properties:
+              idProductoInsumo: { type: integer, format: int64 }
+              cantidad: { type: number, exclusiveMinimum: 0 }
+    AdminInicial:
+      type: object
+      required: [nombreUsuario, nombreCompleto, password, nombreSucursal]
+      properties:
+        nombreUsuario: { type: string, maxLength: 80 }
+        nombreCompleto: { type: string, maxLength: 160 }
+        password: { type: string, minLength: 12, maxLength: 72 }
+        nombreSucursal: { type: string, maxLength: 120 }
+    ApiError:
+      type: object
+      required: [timestamp, status, code, message, path, fieldErrors]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        code:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string
+    PaginaRespuesta:
+      type: object
+      required: [contenido, numero, tamano, totalElementos, totalPaginas, primera, ultima]
+      properties:
+        contenido:
+          type: array
+          items: {}
+        numero:
+          type: integer
+          minimum: 0
+        tamano:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElementos:
+          type: integer
+          format: int64
+        totalPaginas:
+          type: integer
+        primera:
+          type: boolean
+        ultima:
+          type: boolean
