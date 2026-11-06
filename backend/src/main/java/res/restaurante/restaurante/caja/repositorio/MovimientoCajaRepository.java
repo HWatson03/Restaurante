@@ -10,6 +10,6 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja,L
     List<MovimientoCaja> findAllByIdSesionCajaOrderByFechaCreacionAsc(Long session);
     boolean existsByIdSesionCajaAndIdempotencyKey(Long session,String key);
     java.util.Optional<MovimientoCaja> findByIdGasto(Long expense);
-    @Query("select coalesce(sum(case when m.tipo in ('DEPOSITO','AJUSTE_CUSTODIA') then m.monto else -m.monto end),0) from MovimientoCaja m where m.idSesionCaja=:session and m.tipo in ('DEPOSITO','RETIRO','GASTO','RETIRO_CUSTODIA','AJUSTE_CUSTODIA') and (m.tipo<>'GASTO' or exists (select g.idGasto from Gasto g where g.idGasto=m.idGasto and g.metodoPago='EFECTIVO'))")
+    @Query("select coalesce(sum(case when m.tipo in ('DEPOSITO','AJUSTE_CUSTODIA','VENTA') then m.monto else -m.monto end),0) from MovimientoCaja m where m.idSesionCaja=:session and m.tipo in ('DEPOSITO','RETIRO','GASTO','RETIRO_CUSTODIA','AJUSTE_CUSTODIA','VENTA','DEVOLUCION') and (m.tipo<>'GASTO' or exists (select g.idGasto from Gasto g where g.idGasto=m.idGasto and g.metodoPago='EFECTIVO'))")
     java.math.BigDecimal balance(@Param("session") Long session);
 }

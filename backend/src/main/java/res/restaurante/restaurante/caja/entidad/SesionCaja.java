@@ -23,6 +23,9 @@ public class SesionCaja extends AuditableEntity {
     @Column(name="id_actor_apertura",nullable=false) private Long idActorApertura;
     @Column(name="fecha_cierre") private java.time.Instant fechaCierre;
     @Column(name="id_actor_cierre") private Long idActorCierre;
+    @Column(name="motivo_cierre",length=240) private String motivoCierre;
+    @Column(nullable=false) private boolean archivado=false;
+    public void archivar(){archivado=true;}
     public SesionCaja(Long branch,Long owner,BigDecimal fund,Long actor,Long source,BigDecimal difference){idSucursal=branch;idResponsable=owner;fondoInicial=fund;idActorApertura=actor;idSesionCajaOrigen=source;diferenciaFondoAnterior=difference;}
-    public void cerrar(BigDecimal expected,BigDecimal counted,Long actor){estado="CERRADA";efectivoEsperadoCierre=expected;efectivoContadoCierre=counted;diferenciaCierre=counted.subtract(expected);fechaCierre=java.time.Instant.now();idActorCierre=actor;}
+    public void cerrar(BigDecimal expected,BigDecimal counted,Long actor,String reason){estado="CERRADA";efectivoEsperadoCierre=expected;efectivoContadoCierre=counted;diferenciaCierre=counted.subtract(expected);fechaCierre=java.time.Instant.now();idActorCierre=actor;motivoCierre=reason;}
 }

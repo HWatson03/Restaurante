@@ -172,7 +172,7 @@ public class CatalogoService {
         String tipo = request.tipo() == null ? "" : request.tipo().trim().toUpperCase();
         if (!TIPOS_PRODUCTO.contains(tipo)) solicitudInvalida("Tipo de producto inválido");
         String nombre = texto(request.nombre(), 160, "Nombre de producto");
-        if (productos.existsByIdSucursalAndNombreIgnoreCaseAndArchivadoFalse(branch, nombre)) conflicto("Ya existe un producto con ese nombre en la sucursal");
+        if (productos.existsByIdSucursalAndTipoAndNombreIgnoreCaseAndArchivadoFalse(branch, tipo, nombre)) conflicto("Ya existe un producto de ese tipo con ese nombre en la sucursal");
         validarReglasDevolucion(request.permiteDevolucion(), request.permiteReposicion());
         if (request.idCategoriaMenu() != null) categoria(branch, request.idCategoriaMenu());
         if (request.idUnidadBase() != null) unidad(branch, request.idUnidadBase());
@@ -181,6 +181,43 @@ public class CatalogoService {
                 opcional(request.descripcion(), 600), tipo, request.permiteDevolucion(), request.permiteReposicion()));
         return productoDto(saved);
     }
+
+    public void validarProductoImportacion(Long branch,String type,String name) {
+        if(!TIPOS_PRODUCTO.contains(type)) solicitudInvalida("Tipo de producto inválido: "+type);
+        texto(name,160,"Nombre de producto");
+        productos.findAllByIdSucursalAndArchivadoFalseOrderByNombreAsc(branch).stream()
+                .filter(p->p.getTipo().equals(type)&&normalizarNombre(p.getNombre()).equals(normalizarNombre(name)))
+                .findFirst(); // Coincidencia del mismo tipo se reutiliza; otros tipos son independientes.
+    }
+    public Long buscarProductoImportacion(Long branch,String type,String name) {
+        return productos.findAllByIdSucursalAndArchivadoFalseOrderByNombreAsc(branch).stream()
+                .filter(p->p.getTipo().equals(type)&&normalizarNombre(p.getNombre()).equals(normalizarNombre(name)))
+                .map(ProductoCatalogo::getIdProducto).findFirst().orElse(null);
+    }
+    public Long buscarProductoNombreImportacion(Long branch,String name) {
+        return productos.findAllByIdSucursalAndArchivadoFalseOrderByNombreAsc(branch).stream()
+                .filter(p->normalizarNombre(p.getNombre()).equals(normalizarNombre(name)))
+                .map(ProductoCatalogo::getIdProducto).findFirst().orElseThrow(()->noEncontrado("Producto no encontrado: "+name));
+    }
+    public Producto importarProducto(JwtUser actor,Long branch,ProductoSolicitud request) {
+        Long existing=buscarProductoImportacion(branch,request.tipo(),request.nombre());
+        if(existing==null)return crearProducto(actor,request);
+        autorizar(actor,branch,"menu.editar",true);
+        return productoDto(productoVigente(branch,existing));
+    }
+    public Long buscarVarianteImportacion(Long product,String name) {
+        return variantes.findAllByIdProductoOrderByNombreAsc(product).stream()
+                .filter(v->normalizarNombre(v.getNombre()).equals(normalizarNombre(name)))
+                .map(VarianteProducto::getIdVarianteProducto).findFirst().orElse(null);
+    }
+    public Variante importarVariante(JwtUser actor,Long branch,Long product,String name) {
+        Long id=buscarVarianteImportacion(product,name);
+        return id==null?crearVariante(actor,branch,product,new VarianteSolicitud(name)):varianteDto(variantes.findById(id).orElseThrow());
+    }
+    public Precio importarPrecio(JwtUser actor,Long branch,Long product,Long variant,String channel,BigDecimal amount) {
+        return cambiarPrecio(actor,branch,product,variant,new PrecioSolicitud(channel,amount));
+    }
+    private static String normalizarNombre(String value){return value.trim().toLowerCase(java.util.Locale.ROOT);}
     @Transactional
     public Producto editarProducto(JwtUser actor, Long idSucursal, Long idProducto, ProductoEdicion request) {
         autorizar(actor, idSucursal, "menu.editar", true);
@@ -193,7 +230,7 @@ public class CatalogoService {
                 && (componentesReceta.existsByIdProductoInsumo(idProducto) || equivalencias.existsByIdProductoAndActivaTrue(idProducto)))
             conflicto("La unidad base ya está referenciada por recetas o equivalencias; conserve su historial");
         String nombre = texto(request.nombre(), 160, "Nombre de producto");
-        if (!entity.getNombre().equalsIgnoreCase(nombre) && productos.existsByIdSucursalAndNombreIgnoreCaseAndArchivadoFalse(idSucursal, nombre)) conflicto("Ya existe un producto con ese nombre en la sucursal");
+        if (!entity.getNombre().equalsIgnoreCase(nombre) && productos.existsByIdSucursalAndTipoAndNombreIgnoreCaseAndArchivadoFalse(idSucursal, entity.getTipo(), nombre)) conflicto("Ya existe un producto de ese tipo con ese nombre en la sucursal");
         entity.actualizar(request.idCategoriaMenu(), request.idUnidadBase(), nombre, opcional(request.descripcion(), 600),
                 request.permiteDevolucion(), request.permiteReposicion());
         return productoDto(entity);

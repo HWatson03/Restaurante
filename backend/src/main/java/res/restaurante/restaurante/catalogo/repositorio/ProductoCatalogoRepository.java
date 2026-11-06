@@ -9,6 +9,6 @@ public interface ProductoCatalogoRepository extends JpaRepository<ProductoCatalo
     List<ProductoCatalogo> findAllByIdSucursalAndArchivadoFalseOrderByNombreAsc(Long idSucursal);
     Page<ProductoCatalogo> findAllByIdSucursalAndArchivadoFalseOrderByNombreAsc(Long idSucursal, Pageable pageable);
     Optional<ProductoCatalogo> findByIdProductoAndIdSucursal(Long id, Long idSucursal);
-    boolean existsByIdSucursalAndNombreIgnoreCaseAndArchivadoFalse(Long idSucursal, String nombre);
+    boolean existsByIdSucursalAndTipoAndNombreIgnoreCaseAndArchivadoFalse(Long idSucursal, String tipo, String nombre);
     boolean existsByIdUnidadBaseAndIdSucursalAndActivoTrueAndArchivadoFalse(Long idUnidadBase, Long idSucursal);
 }

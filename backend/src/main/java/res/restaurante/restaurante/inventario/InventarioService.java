@@ -25,6 +25,8 @@ import res.restaurante.restaurante.catalogo.repositorio.UnidadMedidaRepository;
 import res.restaurante.restaurante.config.security.JwtUser;
 import res.restaurante.restaurante.inventario.entidad.*;
 import res.restaurante.restaurante.inventario.repositorio.*;
+import res.restaurante.restaurante.ventas.entidad.DevolucionMovimientoInventario;
+import res.restaurante.restaurante.ventas.repositorio.DevolucionMovimientoInventarioRepository;
 
 import static res.restaurante.restaurante.inventario.InventarioDto.*;
 
@@ -43,15 +45,16 @@ public class InventarioService {
     private final StockMinimoProductoRepository minimos;
     private final RecetaVersionRepository recetas;
     private final ComponenteRecetaRepository componentes;
+    private final DevolucionMovimientoInventarioRepository devolucionMovimientos;
 
     public InventarioService(AccesoService acceso, SucursalRepository sucursales, ProductoCatalogoRepository productos,
             UnidadMedidaRepository unidades, LoteInventarioRepository lotes, MovimientoInventarioRepository movimientos,
             ReservaInventarioRepository reservas, ConteoInventarioRepository conteos,
             DetalleConteoInventarioRepository detalles, StockMinimoProductoRepository minimos, RecetaVersionRepository recetas,
-            ComponenteRecetaRepository componentes) {
+            ComponenteRecetaRepository componentes,DevolucionMovimientoInventarioRepository devolucionMovimientos) {
         this.acceso=acceso; this.sucursales=sucursales; this.productos=productos; this.unidades=unidades;
         this.lotes=lotes; this.movimientos=movimientos; this.reservas=reservas; this.conteos=conteos;
-        this.detalles=detalles; this.minimos=minimos; this.recetas=recetas; this.componentes=componentes;
+        this.detalles=detalles; this.minimos=minimos; this.recetas=recetas; this.componentes=componentes;this.devolucionMovimientos=devolucionMovimientos;
     }
 
     @Transactional(readOnly=true)
@@ -61,6 +64,14 @@ public class InventarioService {
         BigDecimal expired=nz(lotes.saldoVencido(branch,product,hoy()));
         BigDecimal reserved=nz(reservas.cantidadActiva(branch,product,Instant.now()));
         return new Saldo(branch,p.getIdProducto(),physical,reserved,nz(lotes.saldoVigente(branch,product,hoy())).subtract(reserved).max(BigDecimal.ZERO),expired);
+    }
+
+    @Transactional(readOnly=true)
+    public void validarRecepcionParaGasto(JwtUser actor,Long branch,Long movementId) {
+        autorizar(actor,branch,"inventario.entradas");
+        MovimientoInventario movement=movimientos.findByIdMovimientoInventarioAndIdSucursal(movementId,branch)
+                .orElseThrow(()->noEncontrado("La recepción no existe en esta sucursal"));
+        if(!movement.getTipo().equals("ENTRADA"))invalido("El gasto solo puede vincularse a una recepción de inventario normal");
     }
 
     @Transactional
@@ -91,6 +102,37 @@ public class InventarioService {
     @Transactional
     public List<Movimiento> registrarMerma(JwtUser actor,Long branch,Long product,OperacionSolicitud request) {
         autorizar(actor,branch,"inventario.mermas"); return consumir(actor,branch,product,request,"MERMA");
+    }
+
+    @Transactional
+    public List<Movimiento> registrarConsumoInterno(JwtUser actor,Long branch,Long product,OperacionSolicitud request) {
+        autorizar(actor,branch,"ventas.cobrar");return consumir(actor,branch,product,request,"CONSUMO");
+    }
+
+    @Transactional
+    public List<Movimiento> reponerProductoDevuelto(JwtUser actor,Long branch,Long saleId,Long refundId,Long refundLineId,
+            Long productId,BigDecimal quantity,String reason,String key){
+        autorizar(actor,branch,"ventas.devolver");ProductoCatalogo product=insumo(branch,productId);
+        if(!product.getTipo().equals("PRODUCTO"))invalido("Solo se repone inventario de productos vendibles directos");
+        validarCantidad(product,quantity);String idempotency=clave(key);lotes.bloquearArticulo(branch,productId);asegurarSinConteo(branch,productId);
+        List<MovimientoInventario> sources=movimientos.findAllByIdVentaAndIdProductoAndTipoOrderByIdMovimientoInventarioAsc(saleId,productId,"CONSUMO");
+        BigDecimal remaining=quantity;List<Movimiento> out=new ArrayList<>();
+        for(MovimientoInventario source:sources){
+            if(remaining.signum()==0)break;
+            BigDecimal already=devolucionMovimientos.cantidadDevueltaDesde(source.getIdMovimientoInventario());
+            BigDecimal available=source.getCantidad().subtract(already).max(BigDecimal.ZERO);if(available.signum()==0)continue;
+            BigDecimal restore=available.min(remaining);LoteInventario lot=lotes.findById(source.getIdLoteInventario()).orElseThrow(()->noEncontrado("Lote original de la venta inexistente"));
+            if(!lot.getIdSucursal().equals(branch)||!lot.getIdProducto().equals(productId))conflicto("El lote original no corresponde al producto devuelto");
+            if(lot.getFechaVencimiento()!=null&&lot.getFechaVencimiento().isBefore(hoy()))conflicto("No se repone un producto vencido al inventario disponible");
+            lot.reponer(restore);String ref="Reposición devolución #"+refundId;String movementKey=idempotency+"-"+source.getIdMovimientoInventario();
+            MovimientoInventario replenishment=movimientos.saveAndFlush(new MovimientoInventario(branch,productId,lot.getIdLoteInventario(),"REPOSICION",restore,ref,
+                    texto(reason,240,"Motivo"),movementKey,source.getIdMovimientoInventario()));
+            replenishment.asociarVenta(saleId);replenishment.asociarDevolucion(refundId);
+            devolucionMovimientos.save(new DevolucionMovimientoInventario(refundLineId,source.getIdMovimientoInventario(),replenishment.getIdMovimientoInventario(),restore));
+            out.add(dto(replenishment));remaining=remaining.subtract(restore);
+        }
+        if(remaining.signum()>0)conflicto("La cantidad a reponer supera el inventario directo descontado en la venta");
+        return List.copyOf(out);
     }
 
     @Transactional
@@ -168,15 +210,13 @@ public class InventarioService {
 
     @Transactional
     public Reserva reservar(JwtUser actor,Long branch,Long product,ReservaSolicitud request) {
-        autorizar(actor,branch,"inventario.reservas"); ProductoCatalogo p=insumo(branch,product); validarCantidad(p,request.cantidad());
+        autorizar(actor,branch,"ventas.cobrar"); ProductoCatalogo p=insumo(branch,product); validarCantidad(p,request.cantidad());
         String key=clave(request.claveIdempotencia()); lotes.bloquearArticulo(branch,product);
         var existing=reservas.findByIdSucursalAndClaveIdempotencia(branch,key);
         if(existing.isPresent()) {
             ReservaInventario old=existing.get();
-            long requestedSeconds=MINUTOS_RESERVA*60L;
-            long storedSeconds=java.time.Duration.between(old.getFechaCreacion(),old.getFechaExpiracion()).getSeconds();
-            if(!old.getIdProducto().equals(product)||old.getCantidad().compareTo(request.cantidad())!=0||!old.getReferencia().equals(request.referencia().trim())
-                    ||Math.abs(storedSeconds-requestedSeconds)>2)
+            if(!old.getIdProducto().equals(product)||old.getCantidad().compareTo(request.cantidad())!=0
+                    ||!old.getReferencia().equals(request.referencia().trim()))
                 conflicto("La Idempotency-Key ya se usó con otro contenido");
             if(old.getEstado().equals("ACTIVA")&&!old.getFechaExpiracion().isAfter(Instant.now())) old.transicionar("VENCIDA");
             return dto(old);
@@ -191,7 +231,7 @@ public class InventarioService {
 
     @Transactional
     public Reserva liberarReserva(JwtUser actor,Long branch,Long idReserva) {
-        autorizar(actor,branch,"inventario.reservas");
+        autorizar(actor,branch,"ventas.cobrar");
         ReservaInventario r=reservas.findByIdReservaInventarioAndIdSucursal(idReserva,branch).orElseThrow(()->noEncontrado("Reserva inexistente"));
         lotes.bloquearArticulo(branch,r.getIdProducto()); asegurarSinConteo(branch,r.getIdProducto());
         if(r.getEstado().equals("ACTIVA")) r.transicionar("LIBERADA");
@@ -200,7 +240,7 @@ public class InventarioService {
 
     @Transactional
     public List<Movimiento> consumirReserva(JwtUser actor,Long branch,Long idReserva,String key) {
-        autorizar(actor,branch,"inventario.reservas");
+        autorizar(actor,branch,"ventas.cobrar");
         ReservaInventario r=reservas.findByIdReservaInventarioAndIdSucursal(idReserva,branch).orElseThrow(()->noEncontrado("Reserva inexistente"));
         lotes.bloquearArticulo(branch,r.getIdProducto());
         List<MovimientoInventario> replay=movimientos.findAllByIdSucursalAndIdProductoAndClaveIdempotenciaOrderByIdMovimientoInventario(branch,r.getIdProducto(),clave(key));
@@ -216,7 +256,7 @@ public class InventarioService {
     @Transactional
     public List<Movimiento> consumirReceta(JwtUser actor,Long branch,Long product,Long versionId,
             BigDecimal porciones,String referencia,String key) {
-        autorizar(actor,branch,"inventario.preparar");
+        autorizar(actor,branch,"ventas.cobrar");
         if(porciones==null||porciones.signum()<=0||porciones.scale()>6) invalido("Las porciones deben ser positivas y tener hasta seis decimales");
         String idempotency=clave(key);
         ProductoCatalogo menu=productos.findByIdProductoAndIdSucursal(product,branch).filter(p->p.isActivo()&&!p.isArchivado())
@@ -370,7 +410,7 @@ public class InventarioService {
     private ProductoCatalogo insumo(Long branch,Long product){
         ProductoCatalogo p=productos.findByIdProductoAndIdSucursal(product,branch).filter(x->x.isActivo()&&!x.isArchivado())
                 .orElseThrow(()->noEncontrado("Artículo inexistente en esta sucursal"));
-        if(!"INSUMO".equals(p.getTipo())||p.getIdUnidadBase()==null) invalido("Solo se controla inventario para insumos con unidad base");
+        if(!Set.of("INSUMO","PRODUCTO").contains(p.getTipo())||p.getIdUnidadBase()==null) invalido("Solo se controla inventario para insumos o productos vendibles con unidad base");
         return p;
     }
     private void validarCantidad(ProductoCatalogo p,BigDecimal q){

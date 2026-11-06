@@ -18,5 +18,5 @@ public class CustodiaEfectivo extends AuditableEntity {
     @Column(name="id_sesion_caja_siguiente") private Long idSesionCajaSiguiente;
     public CustodiaEfectivo(Long session,Long movement,BigDecimal amount){idSesionCaja=session;idMovimientoCajaOrigen=movement;montoOriginal=amount;saldoPendiente=amount;}
     public void entregar(BigDecimal amount){saldoPendiente=saldoPendiente.subtract(amount);saldoEntregado=saldoEntregado.add(amount);if(saldoPendiente.signum()==0)estado="ENTREGADA";}
-    public void asignarSiguienteSesion(Long id){idSesionCajaSiguiente=id;}
+    public void asignarSiguienteSesion(Long id){idSesionCajaSiguiente=id;estado="ASIGNADA";}
 }

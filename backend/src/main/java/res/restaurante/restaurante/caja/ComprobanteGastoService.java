@@ -100,6 +100,10 @@ public class ComprobanteGastoService {
     }
 
     private byte[] encode(BufferedImage image) throws IOException {
+        return codificarWebp(image);
+    }
+
+    static byte[] codificarWebp(BufferedImage image) throws IOException {
         Iterator<ImageWriter> writers = ImageIO.getImageWritersByMIMEType("image/webp");
         if (!writers.hasNext())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "El servidor no tiene encoder WebP configurado");
@@ -109,6 +113,13 @@ public class ComprobanteGastoService {
             ImageWriteParam params = writer.getDefaultWriteParam();
             if (params.canWriteCompressed()) {
                 params.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                String[] types = params.getCompressionTypes();
+                if (types != null && types.length > 0) {
+                    String lossy = java.util.Arrays.stream(types)
+                            .filter(type -> type.equalsIgnoreCase("Lossy"))
+                            .findFirst().orElse(types[0]);
+                    params.setCompressionType(lossy);
+                }
                 params.setCompressionQuality(0.88f);
             }
             writer.write(null, new javax.imageio.IIOImage(image, null, null), params);

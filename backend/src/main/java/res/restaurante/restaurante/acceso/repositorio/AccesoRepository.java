@@ -159,6 +159,8 @@ public interface AccesoRepository extends Repository<Usuario, Long> {
     int revocarSesionesUsuario(@Param("idUsuario") Long idUsuario,@Param("actor") Long actor);
     @Query(value="SELECT count(*) FROM asignaciones_usuario_sucursal a JOIN sucursales s ON s.id_sucursal=a.id_sucursal AND s.activa WHERE a.id_usuario=:idUsuario AND a.id_sucursal=:idSucursal AND a.activa", nativeQuery=true)
     long contarAsignacionSucursalActiva(@Param("idUsuario") Long idUsuario, @Param("idSucursal") Long idSucursal);
+    @Query(value="SELECT EXISTS (SELECT 1 FROM asignaciones_usuario_sucursal a JOIN usuarios u ON u.id_usuario=a.id_usuario AND u.activo JOIN sucursales s ON s.id_sucursal=a.id_sucursal AND s.activa WHERE a.id_usuario=:idUsuario AND a.id_sucursal=:idSucursal AND a.activa)",nativeQuery=true)
+    boolean usuarioAsignadoActivo(@Param("idUsuario") Long idUsuario,@Param("idSucursal") Long idSucursal);
     @Modifying @Query(value="UPDATE asignaciones_usuario_sucursal SET es_sucursal_operativa=false,fecha_actualizacion=now(),id_actualizado_por=:actor WHERE id_usuario=:idUsuario AND activa AND es_sucursal_operativa", nativeQuery=true)
     int quitarSucursalOperativa(@Param("idUsuario") Long idUsuario,@Param("actor") Long actor);
     @Modifying @Query(value="UPDATE asignaciones_usuario_sucursal SET es_sucursal_operativa=true,fecha_actualizacion=now(),id_actualizado_por=:actor WHERE id_usuario=:idUsuario AND id_sucursal=:idSucursal AND activa", nativeQuery=true)

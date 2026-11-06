@@ -24,6 +24,8 @@ public class Gasto extends AuditableEntity {
     @Column(nullable=false,length=16) private String estado="REGISTRADO";
     @Column(name="fecha_comprobante") private java.time.LocalDate fechaComprobante;
     @Column(name="id_gasto_revertido") private Long idGastoRevertido;
+    @Column(nullable=false) private boolean archivado=false;
+    public void archivar(){archivado=true;}
     public Gasto(Long branch,Long session,Long category,String description,BigDecimal amount,String method,Long supplier,Long product,BigDecimal inventoryQuantity,java.time.LocalDate receiptDate,String key){idSucursal=branch;idSesionCaja=session;idCategoriaGasto=category;descripcion=description;monto=amount;metodoPago=method;idProveedor=supplier;idProducto=product;cantidadInventario=inventoryQuantity;fechaComprobante=receiptDate;claveIdempotencia=key;}
     public void vincularRecepcion(Long reception){idRecepcionInventario=reception;}
     public void revertir(Long original){estado="REVERSADO";idGastoRevertido=original;}

@@ -24,7 +24,7 @@ public class CajaController {
     public Caja abrir(Authentication a,@PathVariable Long idSucursal,@Valid @RequestBody Abrir r){return caja.abrir(user(a),idSucursal,r.fondoInicial(),r.idResponsable(),r.idSesionOrigen());}
     @GetMapping("/sucursales/{idSucursal}/sesiones") public List<Caja> listar(Authentication a,@PathVariable Long idSucursal){return caja.listar(user(a),idSucursal);}
     @GetMapping("/sucursales/{idSucursal}/sesiones/{idSesion}") public Caja obtener(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion){return caja.obtener(user(a),idSucursal,idSesion);}
-    @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/cerrar") public Caja cerrar(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion,@Valid @RequestBody Cerrar r){return caja.cerrar(user(a),idSucursal,idSesion,r.efectivoContado());}
+    @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/cerrar") public Caja cerrar(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion,@Valid @RequestBody Cerrar r){return caja.cerrar(user(a),idSucursal,idSesion,r.efectivoContado(),r.motivo());}
     @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/depositos") @ResponseStatus(HttpStatus.CREATED)
     public Movimiento depositar(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion,@RequestHeader("Idempotency-Key") String key,@Valid @RequestBody CajaDto.MovimientoRequest r){return caja.efectivo(user(a),idSucursal,idSesion,"DEPOSITO",r,key);}
     @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/retiros") @ResponseStatus(HttpStatus.CREATED)
@@ -43,7 +43,7 @@ public class CajaController {
 
     private JwtUser user(Authentication a){if(a==null||!(a.getPrincipal() instanceof JwtUser u))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);return u;}
     public record Abrir(@NotNull @DecimalMin("0.00") BigDecimal fondoInicial,@Positive Long idResponsable,@Positive Long idSesionOrigen){}
-    public record Cerrar(@NotNull @DecimalMin("0.00") BigDecimal efectivoContado){}
+    public record Cerrar(@NotNull @DecimalMin("0.00") BigDecimal efectivoContado,@Size(max=240) String motivo){}
     public record CategoriaBody(@NotBlank @Size(max=100) String nombre){}
     public record GastoBody(@NotNull @Positive Long idCategoria,@NotBlank @Size(max=240) String descripcion,@NotNull @DecimalMin("0.01") BigDecimal monto,@NotBlank String metodoPago,@Positive Long idProveedor,@Positive Long idRecepcionInventario,@Positive Long idProducto,@DecimalMin("0.000001") BigDecimal cantidadInventario,java.time.LocalDate fechaComprobante){}
     public record Motivo(@NotBlank @Size(max=240) String motivo){}

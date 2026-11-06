@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,12 +18,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.web.servlet.MockMvc;
 import res.restaurante.restaurante.config.security.JwtUser;
 import res.restaurante.restaurante.config.security.JwtService;
 import res.restaurante.restaurante.acceso.repositorio.AccesoRepository;
+import org.junit.jupiter.api.AfterEach;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +41,12 @@ class InventarioEtapa3IntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired JwtService jwtService;
     @Autowired AccesoRepository accesos;
+    @Autowired EntityManager entityManager;
+
+    @AfterEach
+    void limpiarContextoSeguridad() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     @Transactional
@@ -194,6 +204,7 @@ class InventarioEtapa3IntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":\"6.000\",\"referencia\":\"prueba HTTP\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("ACTIVA"));
         jdbc.update("UPDATE reservas_inventario SET fecha_expiracion=now()-interval '1 second' WHERE id_sucursal=? AND clave_idempotencia=?",f.branch(),key);
+        entityManager.clear();
 
         mockMvc.perform(post(path).header("Authorization","Bearer "+token).header("Idempotency-Key",key)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":\"6.000\",\"referencia\":\"prueba HTTP\"}"))
@@ -204,6 +215,8 @@ class InventarioEtapa3IntegrationTest {
     }
 
     private boolean mermarUnaUnidad(Fixture f,String key){
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(f.actor(),null,List.of()));
         try {
             inventario.registrarMerma(f.actor(),f.branch(),f.product(),new InventarioDto.OperacionSolicitud(
                     BigDecimal.ONE,"Salida concurrente","Prueba de bloqueo",key));
@@ -211,6 +224,8 @@ class InventarioEtapa3IntegrationTest {
         } catch(ResponseStatusException e) {
             if(e.getStatusCode()==HttpStatus.CONFLICT)return false;
             throw e;
+        } finally {
+            SecurityContextHolder.clearContext();
         }
     }
 
@@ -245,7 +260,10 @@ class InventarioEtapa3IntegrationTest {
         jdbc.update("INSERT INTO asignaciones_usuario_sucursal(id_usuario,id_sucursal,id_rol,es_sucursal_operativa) VALUES (?,?,?,true)",user,branch,role);
         Long unit=jdbc.queryForObject("INSERT INTO unidades_medida(id_sucursal,nombre,simbolo,tipo,escala) VALUES (?,?,'kg','MASA',3) RETURNING id_unidad_medida",Long.class,branch,"Unidad "+suffix);
         Long product=jdbc.queryForObject("INSERT INTO productos_catalogo(id_sucursal,id_unidad_base,nombre,tipo) VALUES (?,?,?,'INSUMO') RETURNING id_producto",Long.class,branch,unit,"Insumo "+suffix);
-        return new Fixture(branch,product,new JwtUser(user,"inventory-test","session","session-id",branch,0),suffix);
+        JwtUser actor=new JwtUser(user,"inventory-test","session","session-id",branch,0);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(actor,null,List.of()));
+        return new Fixture(branch,product,actor,suffix);
     }
     private record Fixture(Long branch,Long product,JwtUser actor,String suffix){}
 }

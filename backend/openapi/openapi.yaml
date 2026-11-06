@@ -6,6 +6,129 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /reportes/ventas:
+    get:
+      summary: Consultar ventas brutas, devoluciones, netas y cobros por jornada
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Importes de venta, devolución, pago y reembolso separados }
+  /reportes/pagos:
+    get:
+      summary: Consultar pagos agrupados por método
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Pagos separados por efectivo y QR } }
+  /reportes/cajas:
+    get:
+      summary: Consultar fondos, ventas en efectivo, gastos y diferencias de cierre
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Cierre por sesión de caja, incluso cuando cruce medianoche } }
+  /reportes/gastos:
+    get:
+      summary: Consultar gastos por período y sesión
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Gastos incluidos dentro del período operativo de caja } }
+  /reportes/consumos:
+    get:
+      summary: Consultar consumos internos fuera de pagos y ventas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Consumos internos con producto, cantidad y referencia } }
+  /reportes/consumos-por-plato:
+    get:
+      summary: Desglosar cantidades de insumo consumidas por plato vendido
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Consumo por plato e insumo, basado en la versión de receta vendida } }
+  /reportes/existencias:
+    get:
+      summary: Conciliar saldo inicial, entradas, salidas y saldo final de insumos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idProducto, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Cantidades conciliables por insumo } }
+  /reportes/ventas/consolidado:
+    get:
+      summary: Consolidar ventas de varias sucursales con permiso específico
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: idSucursales, required: true, schema: { type: array, items: { type: integer, format: int64 } } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+      responses: { '200': { description: Totales consolidados por sucursal seleccionada } }
+  /reportes/{tipo}/exportar:
+    get:
+      summary: Exportar un informe en PDF o Excel
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: tipo, required: true, schema: { type: string, enum: [ventas, pagos, cajas, gastos, consumos, consumos-por-plato, existencias] } }
+        - { in: query, name: formato, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: desde, required: true, schema: { type: string, format: date } }
+        - { in: query, name: hasta, required: true, schema: { type: string, format: date } }
+        - { in: query, name: idSesionCaja, schema: { type: integer, format: int64 } }
+        - { in: query, name: idResponsable, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Archivo generado por JasperReports }
+        '403': { description: Permiso de exportación ausente }
+  /reportes/importar:
+    post:
+      summary: Importar productos, variantes, recetas y stock inicial desde Excel
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo, idSucursal]
+              properties:
+                idSucursal: { type: integer, format: int64 }
+                archivo: { type: string, format: binary }
+      responses:
+        '200': { description: Importación aplicada completa o lista de errores sin cambios }
+        '400': { description: Plantilla inválida; no se aplicaron filas }
+  /reportes/plantilla-importacion:
+    get:
+      summary: Descargar plantilla Excel para menú, variantes, recetas y stock inicial
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Plantilla XLSX con hojas y encabezados requeridos } }
   /caja/sucursales/{idSucursal}/sesiones:
     get:
       summary: Consultar sesiones de caja de una sucursal
@@ -29,6 +152,7 @@ paths:
               properties:
                 fondoInicial: { type: number, minimum: 0 }
                 idResponsable: { type: integer, format: int64 }
+                idSesionOrigen: { type: integer, format: int64, description: Sesión cerrada cuya custodia pendiente se está transfiriendo }
       responses:
         '201': { description: Sesión abierta }
         '409': { description: El responsable ya tiene caja abierta }
@@ -52,7 +176,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [efectivoContado], properties: { efectivoContado: { type: number, minimum: 0 } } }
+            schema: { type: object, required: [efectivoContado], properties: { efectivoContado: { type: number, minimum: 0 }, motivo: { type: string, maxLength: 240, description: Obligatorio si hay diferencia o el cierre lo realiza otra persona } } }
       responses:
         '200': { description: Cierre registrado }
         '409': { description: Caja ya cerrada }
@@ -91,7 +215,7 @@ paths:
       responses: { '201': { description: Categoría creada } }
   /caja/sucursales/{idSucursal}/sesiones/{idSesion}/gastos:
     post:
-      summary: Registrar gasto y opcionalmente recepcionar artículo controlado
+      summary: Registrar gasto y vincular opcionalmente una recepción o crear una entrada de inventario
       security: [{ bearerAuth: [] }]
       parameters:
         - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
@@ -110,11 +234,12 @@ paths:
                 monto: { type: number, exclusiveMinimum: 0 }
                 metodoPago: { type: string, enum: [EFECTIVO, OTRO] }
                 idProveedor: { type: integer, format: int64 }
+                idRecepcionInventario: { type: integer, format: int64, description: Recepción existente de esta sucursal; requiere proveedor y no puede combinarse con idProducto }
                 idProducto: { type: integer, format: int64 }
-                cantidadInventario: { type: number, exclusiveMinimum: 0 }
+                cantidadInventario: { type: number, exclusiveMinimum: 0, description: Si se envía idProducto, crea una nueva recepción dentro de esta operación }
                 fechaComprobante: { type: string, format: date }
       responses:
-        '201': { description: Gasto registrado; compra controlada crea recepción en la misma operación }
+        '201': { description: Gasto registrado; si se envía idProducto se crea la entrada de inventario en la misma operación }
         '409': { description: Saldo insuficiente, caja cerrada o clave usada con otros datos }
   /caja/sucursales/{idSucursal}/gastos:
     get:
@@ -798,6 +923,115 @@ paths:
             schema: { $ref: '#/components/schemas/PreparacionInventario' }
       responses:
         '201': { description: Consumo de preparación registrado por insumo }
+  /ventas/sucursales/{idSucursal}/pedidos:
+    post:
+      summary: Crear un borrador y reservar inventario durante diez minutos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PedidoSolicitud' }
+      responses:
+        '201': { description: Borrador con precios, recetas y reservas guardados }
+        '409': { description: Caja cerrada o stock insuficiente }
+  /ventas/sucursales/{idSucursal}/pedidos/{idPedido}:
+    get:
+      summary: Consultar pedido y vigencia de sus reservas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idPedido, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Pedido } }
+    put:
+      summary: Editar borrador y renovar las reservas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idPedido, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EdicionPedido' }
+      responses: { '200': { description: Borrador actualizado }, '409': { description: Pedido ya cobrado o stock insuficiente } }
+  /ventas/sucursales/{idSucursal}/pedidos/{idPedido}/cobrar:
+    post:
+      summary: Confirmar pagos, consumir reservas y crear número de orden
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idPedido, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CobroPedido' }
+      responses: { '201': { description: Venta creada; solo el pago en efectivo entra a caja }, '409': { description: Reserva vencida o pedido ya cobrado } }
+  /ventas/sucursales/{idSucursal}/ventas/{idVenta}:
+    get:
+      summary: Consultar venta con líneas y pagos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Venta } }
+  /ventas/sucursales/{idSucursal}/ventas/{idVenta}/devoluciones:
+    post:
+      summary: Registrar devolución parcial en efectivo dentro de la caja de origen
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DevolucionVentaSolicitud' }
+      responses: { '201': { description: Devolución registrada y reembolso vinculado a caja }, '409': { description: Turno cerrado, política no elegible, saldo insuficiente o cantidad ya devuelta } }
+  /ventas/sucursales/{idSucursal}/devoluciones/{idDevolucion}:
+    get:
+      summary: Consultar devolución y líneas vinculadas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idDevolucion, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Devolución } }
+  /ventas/sucursales/{idSucursal}/ventas/{idVenta}/comprobante:
+    get:
+      summary: Descargar comprobante interno de venta en texto
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Archivo text/plain descargable } }
+  /ventas/sucursales/{idSucursal}/consumos-internos:
+    post:
+      summary: Registrar consumo de personal, cortesía o insumo sin generar una venta
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsumoInternoSolicitud' }
+      responses: { '201': { description: Consumo registrado y ligado a movimientos de inventario }, '409': { description: Caja cerrada o existencias insuficientes } }
+  /ventas/sucursales/{idSucursal}/consumos-internos/{idConsumo}:
+    get:
+      summary: Consultar consumo interno y movimientos vinculados
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idConsumo, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Consumo interno } }
 components:
   securitySchemes:
     bearerAuth:
@@ -805,6 +1039,61 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    PedidoSolicitud:
+      type: object
+      required: [canal, lineas]
+      properties:
+        canal: { type: string, enum: [SALON, DELIVERY] }
+        lineas: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineaPedido' } }
+    EdicionPedido:
+      type: object
+      required: [lineas]
+      properties:
+        lineas: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineaPedido' } }
+    LineaPedido:
+      type: object
+      required: [idProducto, idVarianteProducto, cantidad]
+      properties:
+        idProducto: { type: integer, format: int64 }
+        idVarianteProducto: { type: integer, format: int64 }
+        cantidad: { type: number, exclusiveMinimum: 0 }
+    CobroPedido:
+      type: object
+      required: [pagos]
+      properties:
+        pagos: { type: array, minItems: 1, maxItems: 2, items: { $ref: '#/components/schemas/PagoVentaSolicitud' } }
+    PagoVentaSolicitud:
+      type: object
+      required: [metodo, monto]
+      properties:
+        metodo: { type: string, enum: [EFECTIVO, QR] }
+        monto: { type: number, exclusiveMinimum: 0 }
+        qrConfirmado: { type: boolean }
+        referencia: { type: string, maxLength: 160 }
+    DevolucionVentaSolicitud:
+      type: object
+      required: [lineas, motivo]
+      properties:
+        lineas: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LineaDevolucionSolicitud' } }
+        motivo: { type: string, minLength: 1, maxLength: 240 }
+    LineaDevolucionSolicitud:
+      type: object
+      required: [idProducto, idVarianteProducto, cantidad, condicion]
+      properties:
+        idProducto: { type: integer, format: int64 }
+        idVarianteProducto: { type: integer, format: int64 }
+        cantidad: { type: number, exclusiveMinimum: 0 }
+        condicion: { type: string, enum: [CERRADO, ABIERTO, PREPARADO] }
+    ConsumoInternoSolicitud:
+      type: object
+      required: [tipo, idProducto, cantidad, motivo]
+      properties:
+        tipo: { type: string, enum: [PERSONAL, CORTESIA, INSUMO] }
+        beneficiario: { type: string, maxLength: 120 }
+        idProducto: { type: integer, format: int64 }
+        idVarianteProducto: { type: integer, format: int64 }
+        cantidad: { type: number, exclusiveMinimum: 0 }
+        motivo: { type: string, maxLength: 240 }
     RecepcionInventario:
       type: object
       required: [cantidad]

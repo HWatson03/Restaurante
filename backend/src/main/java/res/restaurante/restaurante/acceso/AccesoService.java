@@ -41,6 +41,11 @@ public class AccesoService {
     }
 
     @Transactional(readOnly = true)
+    public boolean usuarioAsignadoActivo(Long userId, Long branchId) {
+        return repositorio.usuarioAsignadoActivo(userId, branchId);
+    }
+
+    @Transactional(readOnly = true)
     public Set<String> catalogoPermisos() {
         return Set.copyOf(repositorio.catalogoPermisos());
     }

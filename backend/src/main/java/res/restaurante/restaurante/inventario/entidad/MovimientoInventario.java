@@ -19,6 +19,11 @@ public class MovimientoInventario extends AuditableEntity {
     @Column(length=240) private String motivo;
     @Column(name="clave_idempotencia",length=100) private String claveIdempotencia;
     @Column(name="id_movimiento_revertido") private Long idMovimientoRevertido;
+    @Column(name="id_consumo_interno") private Long idConsumoInterno;
+    @Column(name="id_venta") private Long idVenta;
+    @Column(name="id_devolucion") private Long idDevolucion;
+    @Column(nullable=false) private boolean archivado=false;
+    public void archivar(){archivado=true;}
     public MovimientoInventario(Long sucursal, Long producto, Long lote, String tipo, BigDecimal cantidad,
             String referencia, String motivo, String idempotencia, Long revertido) {
         idSucursal=sucursal; idProducto=producto; idLoteInventario=lote; this.tipo=tipo; this.cantidad=cantidad;
@@ -26,4 +31,7 @@ public class MovimientoInventario extends AuditableEntity {
         idMovimientoRevertido=revertido;
     }
     public void marcarRevertido(Long compensacion) { idMovimientoRevertido=compensacion; }
+    public void asociarConsumoInterno(Long consumo) { idConsumoInterno=consumo; }
+    public void asociarVenta(Long sale) { idVenta=sale; }
+    public void asociarDevolucion(Long refund) { idDevolucion=refund; }
 }

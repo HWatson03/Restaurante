@@ -117,10 +117,17 @@ class RestauranteApplicationTests {
 
         var created = administracionAccesoService.crearUsuario(admin, "global-" + UUID.randomUUID(),
                 "Usuario desde A", "ContrasenaTemporal123", branchB.branchId(), branchB.roleId());
-        var allUsers = administracionAccesoService.listarUsuarios(admin, 0, 100, true);
+        assertTrue(usuarioApareceEnListadoCompleto(admin, branchB.userId()));
+        assertTrue(usuarioApareceEnListadoCompleto(admin, created.getIdUsuario()));
+    }
 
-        assertTrue(allUsers.getContent().stream().anyMatch(user -> user.getIdUsuario().equals(branchB.userId())));
-        assertTrue(allUsers.getContent().stream().anyMatch(user -> user.getIdUsuario().equals(created.getIdUsuario())));
+    private boolean usuarioApareceEnListadoCompleto(JwtUser actor, Long userId) {
+        for (int page = 0; page < 100; page++) {
+            var users = administracionAccesoService.listarUsuarios(actor, page, 100, true);
+            if (users.getContent().stream().anyMatch(user -> user.getIdUsuario().equals(userId))) return true;
+            if (!users.hasNext()) return false;
+        }
+        return false;
     }
 
     private Fixture crearFixture(String roleName) {
