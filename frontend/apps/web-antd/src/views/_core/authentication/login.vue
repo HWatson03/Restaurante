@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import type { VbenFormSchema } from '@vben/common-ui';
 
-import { computed } from 'vue';
+import { computed, onActivated, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 
 import { AuthenticationLogin, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
@@ -11,6 +12,26 @@ import { useAuthStore } from '#/store';
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
+const setupDisponible = ref(false);
+
+async function consultarDisponibilidadSetup() {
+  try {
+    const response = await fetch('/api/v1/auth/initial-admin/status', {
+      cache: 'no-store',
+    });
+    if (response.ok) {
+      const status = (await response.json()) as { disponible?: boolean };
+      setupDisponible.value = status.disponible === true;
+      return;
+    }
+    setupDisponible.value = false;
+  } catch {
+    setupDisponible.value = false;
+  }
+}
+
+// onActivated también corre al montar y al volver a una ruta conservada por KeepAlive.
+onActivated(() => void consultarDisponibilidadSetup());
 
 const formSchema = computed((): VbenFormSchema[] => {
   return [
@@ -37,15 +58,22 @@ const formSchema = computed((): VbenFormSchema[] => {
 </script>
 
 <template>
-  <AuthenticationLogin
-    :form-schema="formSchema"
-    :loading="authStore.loginLoading"
-    :show-code-login="false"
-    :show-forget-password="false"
-    :show-qrcode-login="false"
-    :show-register="false"
-    :show-remember-me="false"
-    :show-third-party-login="false"
-    @submit="authStore.authLogin"
-  />
+  <div class="w-full">
+    <AuthenticationLogin
+      :form-schema="formSchema"
+      :loading="authStore.loginLoading"
+      :show-code-login="false"
+      :show-forget-password="false"
+      :show-qrcode-login="false"
+      :show-register="false"
+      :show-remember-me="false"
+      :show-third-party-login="false"
+      @submit="authStore.authLogin"
+    />
+    <div v-if="setupDisponible" class="mt-5 text-center text-sm">
+      <RouterLink class="text-primary hover:underline" to="/auth/initial-setup">
+        Configurar administrador inicial
+      </RouterLink>
+    </div>
+  </div>
 </template>

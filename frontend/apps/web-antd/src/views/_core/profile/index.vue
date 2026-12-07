@@ -38,7 +38,9 @@ const roles = user?.roles ?? [];
             <h2 class="m-0 text-xl font-semibold">
               {{ user?.realName ?? user?.username ?? 'Usuario' }}
             </h2>
-            <span class="text-sm text-gray-500">@{{ user?.username ?? '' }}</span>
+            <span class="text-sm text-gray-500"
+              >@{{ user?.username ?? '' }}</span
+            >
             <Space class="mt-1" :size="6">
               <Tag v-for="role in roles" :key="role" color="blue">
                 {{ role }}

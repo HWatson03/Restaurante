@@ -16,8 +16,6 @@ import { initSetupVbenForm } from './adapter/form';
 import App from './app.vue';
 import { router } from './router';
 
-import './styles/semfa.css';
-
 async function bootstrap(namespace: string) {
   // Inicializar adaptadores de componentes
   await initComponentAdapter();

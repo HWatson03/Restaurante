@@ -67,8 +67,8 @@ const defaultPreferences: Preferences = {
   logo: {
     enable: true,
     fit: 'contain',
-    source: '/Logo_semfa_light.png',
-    sourceDark: '/Logo_semfa_dark.png',
+    source: '',
+    sourceDark: '',
     showText: true,
     logoMode: 'icon',
   },
