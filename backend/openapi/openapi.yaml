@@ -319,6 +319,11 @@ paths:
       responses:
         '200': { description: Administrador creado y sesión iniciada }
         '409': { description: La instalación ya tiene usuarios }
+  /auth/initial-admin/status:
+    get:
+      summary: Consultar si se permite crear el primer administrador
+      responses:
+        '200': { description: Estado de la configuración inicial }
   /auth/login:
     post:
       summary: Iniciar sesión
@@ -363,6 +368,12 @@ paths:
     post:
       summary: Crear usuario y asignar su sucursal inicial
       security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearUsuario'
       responses:
         '200': { description: Usuario creado }
         '403': { description: Falta usuarios.administrar }
@@ -1197,12 +1208,36 @@ components:
               cantidad: { type: number, exclusiveMinimum: 0 }
     AdminInicial:
       type: object
-      required: [nombreUsuario, nombreCompleto, password, nombreSucursal]
+      required: [nombreUsuario, persona, password, nombreSucursal]
       properties:
         nombreUsuario: { type: string, maxLength: 80 }
-        nombreCompleto: { type: string, maxLength: 160 }
+        persona: { $ref: '#/components/schemas/PersonaDatos' }
         password: { type: string, minLength: 12, maxLength: 72 }
         nombreSucursal: { type: string, maxLength: 120 }
+    CrearUsuario:
+      type: object
+      description: Envía idPersona para reutilizar una persona existente, o persona para crearla o reutilizarla por CI. Debe enviarse exactamente una de las dos opciones.
+      required: [nombreUsuario, passwordTemporal, idSucursal, idRol]
+      properties:
+        nombreUsuario: { type: string, maxLength: 80 }
+        idPersona: { type: integer, format: int64 }
+        persona: { allOf: [{ $ref: '#/components/schemas/PersonaDatos' }], nullable: true }
+        passwordTemporal: { type: string, minLength: 12, maxLength: 72 }
+        idSucursal: { type: integer, format: int64 }
+        idRol: { type: integer, format: int64 }
+    PersonaDatos:
+      type: object
+      required: [ci, nombres]
+      properties:
+        ci: { type: string, maxLength: 30 }
+        nombres: { type: string, maxLength: 160 }
+        paterno: { type: string, maxLength: 80, nullable: true }
+        materno: { type: string, maxLength: 80, nullable: true }
+        email: { type: string, format: email, maxLength: 160, nullable: true }
+        telefono: { type: string, maxLength: 40, nullable: true }
+        direccion: { type: string, maxLength: 300, nullable: true }
+        fecNacimiento: { type: string, format: date, nullable: true }
+        tipoSexo: { type: string, maxLength: 30, nullable: true }
     ApiError:
       type: object
       required: [timestamp, status, code, message, path, fieldErrors]

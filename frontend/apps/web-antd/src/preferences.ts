@@ -20,11 +20,10 @@ export const overridesPreferences = defineOverridesPreferences({
   app: {
     name: import.meta.env.VITE_APP_TITLE,
     // Rutas y menús se declaran en `src/router/routes/modules`, filtrados por
-    // el rol del usuario (ADMIN / JURADO / COORDINADOR). El backend no expone
-    // un endpoint de menú.
+    // los permisos efectivos de la sucursal activa (`/api/v1/acceso/yo`).
     accessMode: 'frontend',
     locale: 'es-ES',
-    defaultHomePath: '/semfa/admin',
+    defaultHomePath: '/inicio',
     // El backend emite un JWT sin refresh token.
     enableRefreshToken: false,
     // El engranaje flotante tapaba contenido en el celular (p. ej. los botones
@@ -32,7 +31,7 @@ export const overridesPreferences = defineOverridesPreferences({
     preferencesButtonPosition: 'header',
   },
   copyright: {
-    companyName: 'SEMFA',
+    companyName: 'Restaurante',
     companySiteLink: '',
     date: '2026',
     enable: true,

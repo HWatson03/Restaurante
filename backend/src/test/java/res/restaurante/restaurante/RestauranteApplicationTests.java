@@ -115,8 +115,11 @@ class RestauranteApplicationTests {
         JwtUser admin = new JwtUser(adminBranchA.userId(), "global-admin", "session",
                 UUID.randomUUID().toString(), adminBranchA.branchId(), 0);
 
-        var created = administracionAccesoService.crearUsuario(admin, "global-" + UUID.randomUUID(),
-                "Usuario desde A", "ContrasenaTemporal123", branchB.branchId(), branchB.roleId());
+        String suffix = UUID.randomUUID().toString();
+        var created = administracionAccesoService.crearUsuario(admin, "global-" + suffix, null,
+                new res.restaurante.restaurante.acceso.PersonaDatos(
+                        "ci-" + suffix, "Usuario", "Desde A", null, null, null, null, null, null),
+                "ContrasenaTemporal123", branchB.branchId(), branchB.roleId());
         assertTrue(usuarioApareceEnListadoCompleto(admin, branchB.userId()));
         assertTrue(usuarioApareceEnListadoCompleto(admin, created.getIdUsuario()));
     }
@@ -132,8 +135,10 @@ class RestauranteApplicationTests {
 
     private Fixture crearFixture(String roleName) {
         String suffix = UUID.randomUUID().toString();
-        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,nombre_completo,password_hash) VALUES (?,?,?) RETURNING id_usuario",
-                Long.class, "test-" + suffix, "Usuario de prueba", "hash-no-utilizable");
+        Long personaId = jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",
+                Long.class, "Usuario de prueba");
+        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",
+                Long.class, "test-" + suffix, personaId, "hash-no-utilizable");
         Long branchId = jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",
                 Long.class, "Sucursal de prueba " + suffix);
         Long roleId = jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre=?", Long.class, roleName);

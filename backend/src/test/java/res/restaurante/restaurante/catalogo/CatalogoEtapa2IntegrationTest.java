@@ -79,8 +79,10 @@ class CatalogoEtapa2IntegrationTest {
 
     private Fixture fixture() {
         String suffix = UUID.randomUUID().toString();
-        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,nombre_completo,password_hash) VALUES (?,?,?) RETURNING id_usuario",
-                Long.class, "catalog-test-" + suffix, "Prueba catálogo", "hash-no-utilizable");
+        Long personaId = jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",
+                Long.class, "Prueba catálogo");
+        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",
+                Long.class, "catalog-test-" + suffix, personaId, "hash-no-utilizable");
         Long branchId = jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",
                 Long.class, "Sucursal catálogo " + suffix);
         Long adminRole = jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre='Administrador'", Long.class);

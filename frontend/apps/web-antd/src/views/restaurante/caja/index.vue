@@ -1,0 +1,616 @@
+<script lang="ts" setup>
+import type { TableColumnsType } from 'ant-design-vue';
+
+import { computed, onMounted, reactive, ref } from 'vue';
+
+import {
+  Alert,
+  Button,
+  Card,
+  Input,
+  InputNumber,
+  Modal,
+  Segmented,
+  Select,
+  SelectOption,
+  Space,
+  Table,
+  Tag,
+  message,
+} from 'ant-design-vue';
+
+import * as api from '#/api/restaurante/caja';
+import { useSesionStore } from '#/store/sesion';
+import {
+  ejecutar,
+  etiquetaEstado,
+  formatearFechaHora,
+  formatearMonto,
+  intentar,
+  requerir,
+} from '#/utils/restaurante';
+
+defineOptions({ name: 'Caja' });
+
+const sesion = useSesionStore();
+const puedeAbrir = computed(() => sesion.tiene('caja.abrir'));
+const puedeCerrar = computed(() => sesion.tiene('caja.cerrar'));
+const puedeRetiros = computed(() => sesion.tiene('caja.retiros'));
+const puedeGastos = computed(() => sesion.tiene('gastos.registrar'));
+const puedeCorregir = computed(() => sesion.tiene('gastos.corregir'));
+const puedeCategorias = computed(() =>
+  sesion.tiene('gastos.categorias.administrar'),
+);
+
+type Seccion = 'gastos' | 'sesiones';
+const seccion = ref<Seccion>('sesiones');
+
+const idSucursal = computed(() => sesion.idSucursal);
+
+/* ---------- Sesiones ---------- */
+
+const sesiones = ref<api.SesionCaja[]>([]);
+const cargandoSesiones = ref(false);
+
+async function cargarSesiones() {
+  if (idSucursal.value === null) return;
+  cargandoSesiones.value = true;
+  sesiones.value =
+    (await intentar(() => api.listarSesiones(requerir(idSucursal.value)))) ??
+    [];
+  cargandoSesiones.value = false;
+}
+
+const sesionAbierta = computed(
+  () => sesiones.value.find((s) => s.estado === 'ABIERTA') ?? null,
+);
+
+const columnasSesiones: TableColumnsType<api.SesionCaja> = [
+  { key: 'id', title: 'Sesión', width: 90 },
+  { key: 'apertura', title: 'Apertura', width: 170 },
+  { key: 'fondo', title: 'Fondo inicial', width: 140 },
+  { key: 'estado', title: 'Estado', width: 120 },
+  { key: 'cierre', title: 'Cierre', width: 170 },
+  { key: 'diferencia', title: 'Diferencia', width: 130 },
+  { key: 'acciones', title: 'Acciones' },
+];
+
+const modalAbrir = ref(false);
+const formAbrir = reactive({ fondoInicial: 0 as number });
+
+async function abrirCaja() {
+  if (idSucursal.value === null) return;
+  const res = await intentar(() =>
+    api.abrirSesion(requerir(idSucursal.value), {
+      fondoInicial: Number(formAbrir.fondoInicial),
+      idResponsable: sesion.identidad?.idUsuario,
+    }),
+  );
+  if (res) {
+    message.success('Caja abierta');
+    modalAbrir.value = false;
+    await cargarSesiones();
+  }
+}
+
+/* ---------- Movimientos y cierre ---------- */
+
+const modalMovimiento = ref<null | 'deposito' | 'retiro'>(null);
+const formMovimiento = reactive({ monto: 0 as number, referencia: '' });
+const sesionOperada = ref<api.SesionCaja | null>(null);
+
+function abrirMovimiento(
+  tipo: 'deposito' | 'retiro',
+  sesionCaja: api.SesionCaja,
+) {
+  sesionOperada.value = sesionCaja;
+  Object.assign(formMovimiento, { monto: 0, referencia: '' });
+  modalMovimiento.value = tipo;
+}
+
+async function guardarMovimiento() {
+  if (
+    !modalMovimiento.value ||
+    !sesionOperada.value ||
+    idSucursal.value === null
+  )
+    return;
+  if (!(formMovimiento.monto > 0) || !formMovimiento.referencia.trim()) {
+    message.warning('Indique monto y referencia.');
+    return;
+  }
+  const body = {
+    monto: Number(formMovimiento.monto),
+    referencia: formMovimiento.referencia.trim(),
+  };
+  const res = await intentar(() =>
+    modalMovimiento.value === 'deposito'
+      ? api.registrarDeposito(
+          requerir(idSucursal.value),
+          requerir(sesionOperada.value).idSesion,
+          body,
+        )
+      : api.registrarRetiro(
+          requerir(idSucursal.value),
+          requerir(sesionOperada.value).idSesion,
+          body,
+        ),
+  );
+  if (res) {
+    message.success(
+      modalMovimiento.value === 'deposito'
+        ? 'Depósito registrado'
+        : 'Retiro registrado',
+    );
+    modalMovimiento.value = null;
+    await cargarSesiones();
+  }
+}
+
+const modalCierre = ref(false);
+const formCierre = reactive({ efectivoContado: 0 as number, motivo: '' });
+
+function abrirCierre(sesionCaja: api.SesionCaja) {
+  sesionOperada.value = sesionCaja;
+  Object.assign(formCierre, { efectivoContado: 0, motivo: '' });
+  modalCierre.value = true;
+}
+
+async function cerrarCaja() {
+  if (!sesionOperada.value || idSucursal.value === null) return;
+  const res = await intentar(() =>
+    api.cerrarSesion(
+      requerir(idSucursal.value),
+      requerir(sesionOperada.value).idSesion,
+      {
+        efectivoContado: Number(formCierre.efectivoContado),
+        motivo: formCierre.motivo.trim() || undefined,
+      },
+    ),
+  );
+  if (res) {
+    message.success(
+      `Caja cerrada. Diferencia: ${formatearMonto(res.diferencia)}`,
+    );
+    modalCierre.value = false;
+    await cargarSesiones();
+  }
+}
+
+/* ---------- Gastos ---------- */
+
+const gastos = ref<api.Gasto[]>([]);
+const categorias = ref<api.CategoriaGasto[]>([]);
+const cargandoGastos = ref(false);
+
+async function cargarGastos() {
+  if (idSucursal.value === null) return;
+  cargandoGastos.value = true;
+  const [g, c] = await Promise.all([
+    intentar(() => api.listarGastos(requerir(idSucursal.value))),
+    intentar(() => api.listarCategoriasGasto(requerir(idSucursal.value))),
+  ]);
+  gastos.value = g ?? [];
+  categorias.value = c ?? [];
+  cargandoGastos.value = false;
+}
+
+const columnasGastos: TableColumnsType<api.Gasto> = [
+  { key: 'fecha', title: 'Fecha', width: 170 },
+  { dataIndex: 'descripcion', key: 'descripcion', title: 'Descripción' },
+  { key: 'metodo', title: 'Pago', width: 110 },
+  { key: 'monto', title: 'Monto', width: 130 },
+  { key: 'estado', title: 'Estado', width: 130 },
+  { key: 'acciones', title: '', width: 130 },
+];
+
+const modalGasto = ref(false);
+const guardandoGasto = ref(false);
+const formGasto = reactive({
+  descripcion: '',
+  fechaComprobante: '',
+  idCategoria: undefined as undefined | number,
+  metodoPago: 'EFECTIVO' as api.MetodoPagoGasto,
+  monto: 0 as number,
+  nuevaCategoria: '',
+});
+
+function abrirGasto() {
+  Object.assign(formGasto, {
+    descripcion: '',
+    fechaComprobante: '',
+    idCategoria: undefined,
+    metodoPago: 'EFECTIVO',
+    monto: 0,
+    nuevaCategoria: '',
+  });
+  modalGasto.value = true;
+}
+
+async function crearCategoria() {
+  if (!formGasto.nuevaCategoria.trim() || idSucursal.value === null) return;
+  const res = await intentar(() =>
+    api.crearCategoriaGasto(
+      requerir(idSucursal.value),
+      formGasto.nuevaCategoria.trim(),
+    ),
+  );
+  if (res) {
+    formGasto.idCategoria = res.idCategoria;
+    formGasto.nuevaCategoria = '';
+    categorias.value = [...categorias.value, res];
+  }
+}
+
+async function registrarGasto() {
+  if (!sesionAbierta.value || idSucursal.value === null) {
+    message.warning('Debe haber una caja abierta para registrar gastos.');
+    return;
+  }
+  if (
+    !formGasto.idCategoria ||
+    !formGasto.descripcion.trim() ||
+    !(formGasto.monto > 0)
+  ) {
+    message.warning('Complete categoría, descripción y monto.');
+    return;
+  }
+  guardandoGasto.value = true;
+  const res = await intentar(() =>
+    api.registrarGasto(
+      requerir(idSucursal.value),
+      requerir(sesionAbierta.value).idSesion,
+      {
+        descripcion: formGasto.descripcion.trim(),
+        fechaComprobante: formGasto.fechaComprobante || undefined,
+        idCategoria: requerir(formGasto.idCategoria),
+        metodoPago: formGasto.metodoPago,
+        monto: Number(formGasto.monto),
+      },
+    ),
+  );
+  guardandoGasto.value = false;
+  if (res) {
+    message.success('Gasto registrado');
+    modalGasto.value = false;
+    await cargarGastos();
+    await cargarSesiones();
+  }
+}
+
+const gastoCorregir = ref<null | api.Gasto>(null);
+const motivoCorreccion = ref('');
+const corrigiendo = ref(false);
+
+function abrirCorreccion(gasto: api.Gasto) {
+  gastoCorregir.value = gasto;
+  motivoCorreccion.value = '';
+}
+
+async function corregir() {
+  if (!gastoCorregir.value || idSucursal.value === null) return;
+  if (!motivoCorreccion.value.trim()) {
+    message.warning('Indique el motivo de la corrección.');
+    return;
+  }
+  corrigiendo.value = true;
+  const ok = await ejecutar(() =>
+    api.corregirGasto(
+      requerir(idSucursal.value),
+      requerir(gastoCorregir.value).idGasto,
+      motivoCorreccion.value.trim(),
+    ),
+  );
+  corrigiendo.value = false;
+  if (ok) {
+    message.success('Gasto corregido (se revirtió el anterior)');
+    gastoCorregir.value = null;
+    await cargarGastos();
+    await cargarSesiones();
+  }
+}
+
+onMounted(() => {
+  void cargarSesiones();
+  void cargarGastos();
+});
+</script>
+
+<template>
+  <Space direction="vertical" :size="16" style="width: 100%">
+    <Segmented
+      v-model:value="seccion"
+      block
+      :options="[
+        { label: 'Sesiones de caja', value: 'sesiones' },
+        { label: 'Gastos', value: 'gastos' },
+      ]"
+    />
+
+    <Card v-if="seccion === 'sesiones'" title="Sesiones de caja">
+      <template #extra>
+        <Space>
+          <Tag v-if="sesionAbierta" color="green"
+            >Caja abierta #{{ sesionAbierta.idSesion }}</Tag
+          >
+          <Tag v-else>Sin caja abierta</Tag>
+          <Button
+            v-if="puedeAbrir && !sesionAbierta"
+            type="primary"
+            @click="modalAbrir = true"
+            >Abrir caja</Button
+          >
+        </Space>
+      </template>
+      <Table
+        :columns="columnasSesiones"
+        :data-source="sesiones"
+        :loading="cargandoSesiones"
+        :pagination="{ pageSize: 10, showSizeChanger: false }"
+        row-key="idSesion"
+        size="middle"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'id'">#{{ record.idSesion }}</template>
+          <template v-else-if="column.key === 'apertura'">{{
+            formatearFechaHora(record.fechaApertura)
+          }}</template>
+          <template v-else-if="column.key === 'fondo'">{{
+            formatearMonto(record.fondoInicial)
+          }}</template>
+          <template v-else-if="column.key === 'estado'">
+            <Tag :color="record.estado === 'ABIERTA' ? 'green' : 'default'">{{
+              etiquetaEstado(record.estado)
+            }}</Tag>
+          </template>
+          <template v-else-if="column.key === 'cierre'">{{
+            formatearFechaHora(record.fechaCierre)
+          }}</template>
+          <template v-else-if="column.key === 'diferencia'">{{
+            formatearMonto(record.diferencia)
+          }}</template>
+          <template
+            v-else-if="column.key === 'acciones' && record.estado === 'ABIERTA'"
+          >
+            <Space>
+              <Button
+                v-if="puedeRetiros"
+                size="small"
+                @click="abrirMovimiento('deposito', record as api.SesionCaja)"
+                >Depósito</Button
+              >
+              <Button
+                v-if="puedeRetiros"
+                size="small"
+                @click="abrirMovimiento('retiro', record as api.SesionCaja)"
+                >Retiro</Button
+              >
+              <Button
+                v-if="puedeCerrar"
+                size="small"
+                danger
+                @click="abrirCierre(record as api.SesionCaja)"
+                >Cerrar caja</Button
+              >
+            </Space>
+          </template>
+        </template>
+      </Table>
+    </Card>
+
+    <Card v-else title="Gastos">
+      <template #extra>
+        <Button
+          v-if="puedeGastos"
+          type="primary"
+          :disabled="!sesionAbierta"
+          @click="abrirGasto"
+          >Registrar gasto</Button
+        >
+      </template>
+      <Alert
+        v-if="!sesionAbierta"
+        type="info"
+        show-icon
+        class="mb-4"
+        message="Para registrar un gasto debe haber una caja abierta."
+      />
+      <Table
+        :columns="columnasGastos"
+        :data-source="gastos"
+        :loading="cargandoGastos"
+        :pagination="{ pageSize: 15, showSizeChanger: false }"
+        row-key="idGasto"
+        size="middle"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'fecha'">{{
+            formatearFechaHora(record.fecha)
+          }}</template>
+          <template v-else-if="column.key === 'metodo'">{{
+            record.metodoPago
+          }}</template>
+          <template v-else-if="column.key === 'monto'">{{
+            formatearMonto(record.monto)
+          }}</template>
+          <template v-else-if="column.key === 'estado'">
+            <Tag :color="record.estado === 'REGISTRADO' ? 'blue' : 'default'">{{
+              etiquetaEstado(record.estado)
+            }}</Tag>
+          </template>
+          <template
+            v-else-if="
+              column.key === 'acciones' &&
+              puedeCorregir &&
+              record.estado === 'REGISTRADO'
+            "
+          >
+            <Button size="small" @click="abrirCorreccion(record as api.Gasto)"
+              >Corregir</Button
+            >
+          </template>
+        </template>
+      </Table>
+    </Card>
+
+    <!-- Abrir caja -->
+    <Modal
+      v-model:open="modalAbrir"
+      title="Abrir caja"
+      ok-text="Abrir"
+      cancel-text="Cancelar"
+      @ok="abrirCaja"
+    >
+      <label
+        >Fondo inicial (Bs) *<InputNumber
+          v-model:value="formAbrir.fondoInicial"
+          :min="0"
+          :precision="2"
+          style="width: 100%"
+      /></label>
+    </Modal>
+
+    <!-- Depósito / retiro -->
+    <Modal
+      :open="modalMovimiento !== null"
+      :title="
+        modalMovimiento === 'deposito'
+          ? 'Depósito de efectivo'
+          : 'Retiro de efectivo'
+      "
+      ok-text="Registrar"
+      cancel-text="Cancelar"
+      @ok="guardarMovimiento"
+      @cancel="modalMovimiento = null"
+    >
+      <Space direction="vertical" style="width: 100%">
+        <label
+          >Monto (Bs) *<InputNumber
+            v-model:value="formMovimiento.monto"
+            :min="0.01"
+            :precision="2"
+            style="width: 100%"
+        /></label>
+        <label
+          >Referencia *<Input
+            v-model:value="formMovimiento.referencia"
+            :maxlength="160"
+        /></label>
+        <Alert
+          v-if="!puedeRetiros"
+          type="warning"
+          show-icon
+          message="Necesita el permiso «caja.retiros»."
+        />
+      </Space>
+    </Modal>
+
+    <!-- Cierre -->
+    <Modal
+      v-model:open="modalCierre"
+      title="Cerrar caja"
+      ok-text="Cerrar caja"
+      cancel-text="Cancelar"
+      @ok="cerrarCaja"
+    >
+      <Space direction="vertical" style="width: 100%">
+        <label
+          >Efectivo contado (Bs) *<InputNumber
+            v-model:value="formCierre.efectivoContado"
+            :min="0"
+            :precision="2"
+            style="width: 100%"
+        /></label>
+        <label
+          >Motivo (si hay diferencia)<Input
+            v-model:value="formCierre.motivo"
+            :maxlength="240"
+        /></label>
+      </Space>
+    </Modal>
+
+    <!-- Corregir gasto -->
+    <Modal
+      :open="gastoCorregir !== null"
+      title="Corregir gasto"
+      :confirm-loading="corrigiendo"
+      ok-text="Corregir"
+      cancel-text="Cancelar"
+      @ok="corregir"
+      @cancel="gastoCorregir = null"
+    >
+      <p class="mb-2">
+        Se revierte el gasto #{{ gastoCorregir?.idGasto }} y queda registrado el
+        motivo.
+      </p>
+      <Input
+        v-model:value="motivoCorreccion"
+        placeholder="Motivo de la corrección"
+        :maxlength="240"
+      />
+    </Modal>
+
+    <!-- Registrar gasto -->
+    <Modal
+      v-model:open="modalGasto"
+      title="Registrar gasto"
+      :confirm-loading="guardandoGasto"
+      ok-text="Registrar"
+      cancel-text="Cancelar"
+      @ok="registrarGasto"
+    >
+      <Space direction="vertical" :size="12" style="width: 100%">
+        <label>
+          Categoría *
+          <Select
+            v-model:value="formGasto.idCategoria"
+            style="width: 100%"
+            placeholder="Seleccione"
+          >
+            <SelectOption
+              v-for="c in categorias"
+              :key="c.idCategoria"
+              :value="c.idCategoria"
+              >{{ c.nombre }}</SelectOption
+            >
+          </Select>
+        </label>
+        <Space v-if="puedeCategorias">
+          <Input
+            v-model:value="formGasto.nuevaCategoria"
+            placeholder="Nueva categoría"
+            :maxlength="100"
+            style="width: 220px"
+          />
+          <Button size="small" @click="crearCategoria">Crear categoría</Button>
+        </Space>
+        <label
+          >Descripción *<Input
+            v-model:value="formGasto.descripcion"
+            :maxlength="240"
+        /></label>
+        <label>
+          Método de pago *
+          <Select v-model:value="formGasto.metodoPago" style="width: 100%">
+            <SelectOption value="EFECTIVO"
+              >Efectivo (sale de caja)</SelectOption
+            >
+            <SelectOption value="OTRO">Otro (no afecta caja)</SelectOption>
+          </Select>
+        </label>
+        <label
+          >Monto (Bs) *<InputNumber
+            v-model:value="formGasto.monto"
+            :min="0.01"
+            :precision="2"
+            style="width: 100%"
+        /></label>
+        <label
+          >Fecha del comprobante<Input
+            v-model:value="formGasto.fechaComprobante"
+            type="date"
+        /></label>
+      </Space>
+    </Modal>
+  </Space>
+</template>

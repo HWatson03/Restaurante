@@ -6,7 +6,6 @@ import { preferences, usePreferences } from '@vben/preferences';
 
 import { App, ConfigProvider, theme } from 'ant-design-vue';
 
-import SemfaAvisos from '#/components/semfa/semfa-avisos.vue';
 import { antdLocale } from '#/locales';
 
 defineOptions({ name: 'App' });
@@ -35,8 +34,6 @@ const tokenTheme = computed(() => {
   <ConfigProvider :locale="antdLocale" :theme="tokenTheme">
     <App>
       <RouterView />
-      <!-- Avisos de resultado de toda la app (`composables/useAvisos.ts`) -->
-      <SemfaAvisos />
     </App>
   </ConfigProvider>
 </template>

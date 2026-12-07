@@ -22,12 +22,6 @@ const fallbackNotFoundRoute: RouteRecordRaw = {
 
 /** Rutas básicas que deben existir sí o sí */
 const coreRoutes: RouteRecordRaw[] = [
-  {
-    component: () => import('#/views/semfa/reportes/tv.vue'),
-    meta: { hideInMenu: true, hideInTab: true, noBasicLayout: true, title: 'Resultados (TV)' },
-    name: 'SemfaResultadosTv',
-    path: '/resultados-tv',
-  },
   /**
    * Ruta raíz
    * Usa el layout base como contenedor padre de todas las páginas; las hijas no necesitan configurar BasicLayout.
@@ -43,6 +37,16 @@ const coreRoutes: RouteRecordRaw[] = [
     path: '/',
     redirect: preferences.app.defaultHomePath,
     children: [
+      {
+        name: 'CambiarPassword',
+        path: 'cambiar-password',
+        component: () =>
+          import('#/views/_core/authentication/cambiar-password.vue'),
+        meta: {
+          hideInMenu: true,
+          title: 'Cambiar contraseña',
+        },
+      },
       {
         name: 'Profile',
         path: 'profile',
@@ -71,6 +75,15 @@ const coreRoutes: RouteRecordRaw[] = [
         component: () => import('#/views/_core/authentication/login.vue'),
         meta: {
           title: $t('page.auth.login'),
+        },
+      },
+      {
+        name: 'InitialSetup',
+        path: 'initial-setup',
+        component: () =>
+          import('#/views/_core/authentication/initial-setup.vue'),
+        meta: {
+          title: 'Configuración inicial',
         },
       },
       {

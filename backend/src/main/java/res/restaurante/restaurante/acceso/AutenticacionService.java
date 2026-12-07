@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.acceso.entidad.Sucursal;
+import res.restaurante.restaurante.acceso.entidad.Persona;
 import res.restaurante.restaurante.acceso.entidad.Usuario;
+import res.restaurante.restaurante.acceso.repositorio.PersonaRepository;
 import res.restaurante.restaurante.acceso.repositorio.SucursalRepository;
 import res.restaurante.restaurante.acceso.repositorio.UsuarioRepository;
 import res.restaurante.restaurante.acceso.repositorio.AccesoRepository;
@@ -24,15 +26,18 @@ import res.restaurante.restaurante.config.security.JwtUser;
 @Service
 public class AutenticacionService {
     private final UsuarioRepository usuarios;
+    private final PersonaRepository personas;
     private final SucursalRepository sucursales;
     private final AccesoRepository datosAcceso;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwt;
     private final AccesoService acceso;
 
-    public AutenticacionService(UsuarioRepository usuarios, SucursalRepository sucursales, AccesoRepository datosAcceso,
+    public AutenticacionService(UsuarioRepository usuarios, PersonaRepository personas,
+                                SucursalRepository sucursales, AccesoRepository datosAcceso,
                                 PasswordEncoder passwordEncoder, JwtService jwt, AccesoService acceso) {
         this.usuarios = usuarios;
+        this.personas = personas;
         this.sucursales = sucursales;
         this.datosAcceso = datosAcceso;
         this.passwordEncoder = passwordEncoder;
@@ -40,18 +45,31 @@ public class AutenticacionService {
         this.acceso = acceso;
     }
 
+    @Transactional(readOnly = true)
+    public boolean permiteAdministradorInicial() {
+        return datosAcceso.contarUsuarios() == 0;
+    }
+
     @Transactional
-    public TokenRespuesta crearAdministradorInicial(String nombreUsuario, String nombreCompleto, String password, String nombreSucursal) {
+    public TokenRespuesta crearAdministradorInicial(String nombreUsuario, PersonaDatos datosPersona,
+                                                     String password, String nombreSucursal) {
         datosAcceso.bloquearCambiosAdministradores();
         if (datosAcceso.contarUsuarios() > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "La instalación ya tiene usuarios");
         Sucursal sucursal = sucursales.save(new Sucursal(nombreSucursal.trim()));
         validarLongitudBCrypt(password);
-        Usuario admin = usuarios.save(new Usuario(nombreUsuario.trim(), nombreCompleto.trim(), passwordEncoder.encode(password), false));
+        Persona persona = obtenerOCrearPersona(datosPersona);
+        Usuario admin = usuarios.save(new Usuario(nombreUsuario.trim(), persona, passwordEncoder.encode(password), false));
         Long rolId = datosAcceso.buscarIdRolActivo("Administrador");
         if (rolId == null) throw new IllegalStateException("No existe el rol Administrador inicial");
         datosAcceso.crearAsignacion(admin.getIdUsuario(), sucursal.getIdSucursal(), rolId, true, admin.getIdUsuario());
         datosAcceso.registrarEvento(admin.getIdUsuario(), admin.getIdUsuario(), sucursal.getIdSucursal(), "ADMIN_INICIAL_CREADO", "{}");
         return emitir(admin, sucursal.getIdSucursal());
+    }
+
+    private Persona obtenerOCrearPersona(PersonaDatos datos) {
+        return personas.findByCiIgnoreCase(datos.ci().trim()).orElseGet(() -> personas.save(new Persona(
+                datos.ci(), datos.nombres(), datos.paterno(), datos.materno(), datos.email(), datos.telefono(),
+                datos.direccion(), datos.fecNacimiento(), datos.tipoSexo())));
     }
 
     @Transactional

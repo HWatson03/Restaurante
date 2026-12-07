@@ -1,0 +1,59 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["AGENTS.md"],
+  "permission": {
+    "read": {
+      "*": "allow",
+      ".env": "deny",
+      ".env.*": "deny",
+      ".env.example": "allow"
+    },
+    "edit": {
+      "*": "allow",
+      ".env": "deny",
+      ".env.*": "deny",
+      ".env.example": "allow",
+      "backend/src/main/resources/db/migration/V*.sql": "ask",
+      "frontend/packages/**": "ask",
+      "frontend/internal/**": "ask"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "ls*": "allow",
+      "./backend/mvnw -o -q -f backend/pom.xml -DskipTests compile": "allow",
+      "pnpm exec vitest run*": "allow",
+      "pnpm --filter @vben/web-antd typecheck": "allow",
+      "pnpm lint": "allow",
+      "git commit*": "ask",
+      "git push*": "deny",
+      "git reset*": "deny",
+      "git checkout --*": "deny",
+      "git restore*": "deny",
+      "git stash*": "deny",
+      "git clean*": "deny",
+      "rm -rf*": "deny",
+      "sudo*": "deny",
+      "scripts/db/backup.sh": "allow",
+      "scripts/db/estado.sh": "allow",
+      "scripts/verificar.sh*": "allow",
+      "scripts/db/crear-base-pruebas.sh*": "ask",
+      "scripts/db/psql.sh*": "ask"
+    },
+    "restaurante_db_postgres_mcp_query": "allow",
+    "restaurante_db_postgres_mcp_modify": "ask",
+    "restaurante_db_postgres_mcp_bulk_load_csv": "ask",
+    "restaurante_db_postgres_mcp_add_connection": "deny",
+    "restaurante_db_postgres_mcp_remove_connection": "deny"
+  },
+  "mcp": {
+    "restaurante_db": {
+      "type": "local",
+      "command": ["bash", "scripts/db/mcp-postgres.sh"],
+      "enabled": true
+    }
+  }
+}

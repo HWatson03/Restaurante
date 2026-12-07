@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "restaurante-db": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["scripts/db/mcp-postgres.sh"],
+      "env": {}
+    }
+  }
+}

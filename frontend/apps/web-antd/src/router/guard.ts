@@ -6,7 +6,8 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
-import { useAuthStore } from '#/store';
+import { RUTA_CAMBIAR_PASSWORD, useAuthStore } from '#/store/auth';
+import { useSesionStore } from '#/store/sesion';
 
 import { generateAccess } from './access';
 
@@ -104,14 +105,20 @@ function setupAccessGuard(router: Router) {
       return to;
     }
 
+    // Contraseña temporal: solo se permite la pantalla de cambio.
+    const sesion = useSesionStore();
+    if (sesion.debeCambiarPassword && to.path !== RUTA_CAMBIAR_PASSWORD) {
+      return { path: RUTA_CAMBIAR_PASSWORD, replace: true };
+    }
+
     // ¿Ya se generaron las rutas dinámicas?
     if (accessStore.isAccessChecked) {
       return true;
     }
 
-    // Generar la tabla de rutas
-    // Lista de roles del usuario autenticado actual
-    const userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
+    // Generar la tabla de rutas. Siempre se recarga la identidad: los permisos
+    // deciden qué menús existen y no se persisten en el cliente.
+    const userInfo = await authStore.fetchUserInfo();
     const userRoles = userInfo.roles ?? [];
 
     // Generar menús y rutas

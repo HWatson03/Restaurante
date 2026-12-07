@@ -1,32 +1,97 @@
-# Repository Guidelines
+# Restaurante (Yaps) — reglas para agentes de código
 
-## Project Structure & Module Organization
+Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio de cada sesión. Mantenerlo corto: los procedimientos detallados están en las skills de `.opencode/skills/` y la explicación de arquitectura en `docs/guia-arquitectura-y-desarrollo.md`.
 
-This repository combines a Java API and a Vue admin frontend. `backend/src/main/java` contains Spring Boot code; database migrations belong in `backend/src/main/resources/db/migration` and follow Flyway names such as `V1__descripcion.sql`. Backend tests are under `backend/src/test/java`. The frontend is a pnpm workspace in `frontend/`: the active Ant Design app is `frontend/apps/web-antd`, shared packages are in `frontend/packages`, and tooling/configuration lives in `frontend/internal`. Project notes and deployment assets are in `docs/` and `infra/`.
+## 1. Antes de tocar nada
 
-## Build, Test, and Development Commands
+1. Lee `docs/guia-arquitectura-y-desarrollo.md` si no conoces el módulo que vas a cambiar.
+2. Identifica la etapa y las decisiones aplicables en `docs/plan-implementacion-por-etapas.md` (sección 3 reglas, sección 5 etapas). Si un documento histórico contradice el plan consolidado, gana el plan.
+3. Busca el patrón existente en el dominio más parecido y **cópialo**. No inventes arquitectura nueva.
+4. Revisa `git status` antes de editar: el árbol tiene cambios sin commitear de otras tareas (ver §7). No revertas, borres ni formatees archivos que no son parte de tu tarea.
 
-Run frontend commands from `frontend/` after installing the required Node and pnpm versions (`frontend/package.json`):
+## 2. Líneas rojas (no negociables)
 
-- `pnpm install` installs workspace dependencies.
-- `pnpm dev:antd` starts the web app in development mode.
-- `pnpm build:antd` builds the Ant Design app.
-- `pnpm test:unit` runs Vitest unit tests; `pnpm lint` and `pnpm check` run lint and repository checks.
+- **Migraciones Flyway:** nunca edites una migración existente (`V1`…`V12`). Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-migraciones-flyway`.
+- **Esquema solo por Flyway:** prohibido `ddl-auto` distinto de `validate` y crear tablas desde JPA.
+- **Dinero y cantidades:** `BigDecimal` siempre. Nunca `float` ni `double`. Redondeo `HALF_UP` solo en el total de línea o venta.
+- **Identificadores:** entidades con `Long idXxx` específico (`idSucursal`, `idVenta`), nunca un campo genérico `id`. Columnas `snake_case` con prefijo `id_` y mapeo explícito con `@Column(name = ...)` / `@JoinColumn(name = ...)`.
+- **Autorización en servidor:** cada operación comprueba permiso (`acceso/Permiso`) **y** sucursal. Sin concesión efectiva, se deniega. Un registro de otra sucursal se trata como inexistente.
+- **Historia inmutable:** no borres ni edites hechos confirmados para corregir saldos. Las correcciones son movimientos compensatorios vinculados al original.
+- **Errores:** `application/problem+json` (RFC 9457) mediante `ResponseStatusException` y `ApiExceptionHandler`. Nunca exponer stack traces, SQL, nombres de tablas ni secretos.
+- **Escrituras confirmadas** (venta, pago, devolución, gasto, apertura/cierre, movimientos de inventario): exigen `Idempotency-Key`. Reutiliza el mecanismo existente; no crees uno paralelo.
+- **Secretos:** no commitear `.env` ni credenciales, no loggear contraseñas, JWT, `JWT_SECRET` ni datos de pago. Un cambio de configuración se refleja en `.env.example`.
+- **Git:** no hagas `commit`, `push`, `stash`, `reset --hard`, `checkout --` ni `clean` salvo que el usuario lo pida explícitamente.
 
-Run backend commands from the repository root with `./backend/mvnw -f backend/pom.xml spring-boot:run` or `./backend/mvnw -f backend/pom.xml test`. Copy `.env.example` to `.env` and configure a local database before starting the API.
+## 3. Líneas rojas de alcance
 
-## Coding Style & Naming Conventions
+- No inventes reglas de negocio. Pendiente explícito: pregunta 12 (combinaciones, extras, sustituciones e incompatibilidades de platos). No inventes cantidades de recetas, rendimientos ni conversiones a porciones.
+- No cambies contratos públicos de la API (rutas, códigos de error, forma de respuesta) sin decirlo y actualizar `backend/openapi/openapi.yaml`.
+- No renombres paquetes, clases de dominio ni tablas existentes “para ordenar”.
+- No añadas dependencias (Maven o pnpm) sin pedirlo.
+- Frontend: trabaja en `frontend/apps/web-antd`. No modifiques `frontend/packages/@core`, `frontend/internal` ni la plantilla base salvo que la tarea lo pida.
+- No edites artefactos generados: `backend/target/`, `target/`, `apps/web-antd/node_modules/`, `logs/`.
 
-Follow nearby code and the repository's configured formatters and linters; use `pnpm format` and `pnpm lint` for frontend changes. Keep Java packages under `res.restaurante.restaurante` and follow existing class naming. Use descriptive Spanish names where the surrounding domain code does. Name Flyway migrations with an increasing version and short snake case description, for example `V2__crear_producto.sql`.
+## 4. Cuándo parar y preguntar
 
-## Testing Guidelines
+Pregunta antes de seguir cuando:
 
-Frontend unit tests use Vitest and are typically named `*.test.ts` or placed under `__tests__/`; run a focused test with `pnpm exec vitest run path/to/file.test.ts` from `frontend/`. Backend tests use the Maven test lifecycle and belong in `backend/src/test/java`, conventionally ending in `Test.java`. Add or update tests for behavior changes; no repository-wide coverage threshold is configured.
+- La decisión de negocio no está en `docs/` (la respuesta cambiaría la implementación).
+- El cambio alteraría una migración ya aplicada o un contrato de API existente.
+- Vas a tocar un archivo con cambios sin commitear que no son tuyos.
+- Una verificación falla y la causa no está clara: informa, no “arregles” la prueba para que pase.
 
-## Commit & Pull Request Guidelines
+Si solo hay una parte bloqueada, termina el resto y di qué quedó pendiente.
 
-Use Conventional Commit prefixes reflected in the project history and frontend tooling: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`. Keep the subject concise and specific. Pull requests should explain the user-visible change, link related work when available, list validation commands run, and include screenshots for UI changes. Call out database migration or configuration changes explicitly.
+## 5. Flujo de trabajo
 
-## Security & Configuration
+1. Plan corto: archivos a tocar, migración (si aplica), permisos nuevos, tests, endpoints en OpenAPI.
+2. Implementa siguiendo la skill del área:
+   - Backend de dominio → `restaurante-backend-modulo`
+   - Esquema → `restaurante-migraciones-flyway`
+   - Frontend → `restaurante-frontend-vben`
+   - Avance de etapa → `restaurante-etapas`
+3. Verifica con `restaurante-verificacion`.
+4. Reporta: qué cambió, qué comandos ejecutaste con su resultado real, y qué no pudiste verificar y por qué.
 
-Keep real `.env` files and credentials out of Git; update example templates when configuration changes. Use a unique `JWT_SECRET` of at least 32 bytes and never log passwords, tokens, secrets, or payment data. Schema changes must use Flyway migrations rather than relying on Hibernate to create tables.
+## 6. Comandos de construcción
+
+Desde la raíz del repositorio (backend) y desde `frontend/` (frontend). Requisitos: Java 21; Node `^22.18` o `^24`; pnpm `>=11` (el proyecto exige pnpm, no npm).
+
+Backend:
+
+- Compilar sin base de datos: `./backend/mvnw -o -q -f backend/pom.xml -DskipTests compile`
+- Pruebas (requieren PostgreSQL y `.env` local): `./backend/mvnw -f backend/pom.xml test`
+- Prueba concreta: `./backend/mvnw -f backend/pom.xml -Dtest=VentaEtapa5IntegrationTest test`
+- Arrancar API: `./backend/mvnw -f backend/pom.xml spring-boot:run`
+
+Scripts (`scripts/`):
+
+- `scripts/verificar.sh [backend|frontend|todo]`: compilación y pruebas sin base de datos, con resumen y código de salida.
+- `scripts/db/estado.sh`: conexión y migraciones aplicadas frente a las del repositorio (solo lectura).
+- `scripts/db/psql.sh -Atc "select ..."`: consulta contra la base del `.env`. Las credenciales se leen de `.env`; no las pegues en el chat ni en archivos.
+- `scripts/db/backup.sh`: respaldo en `backups/` (ignorado por Git).
+- `scripts/db/crear-base-pruebas.sh`: crea `restaurante_test` para no probar sobre datos de desarrollo.
+
+Acceso a la base para agentes: el servidor MCP `restaurante_db` (opencode) y `restaurante-db` (`.mcp.json`) usa `scripts/db/mcp-postgres.sh`. Las consultas son de lectura; las escrituras, la carga de CSV y la gestión de conexiones piden confirmación o están denegadas en `opencode.json`.
+
+Frontend:
+
+- Instalar: `pnpm install`
+- Desarrollo: `pnpm dev:antd`
+- Typecheck: `pnpm --filter @vben/web-antd typecheck`
+- Pruebas unitarias: `pnpm exec vitest run --dom apps/web-antd/src` (o un archivo concreto)
+- Lint y formato: `pnpm lint`, `pnpm format`
+- Build: `pnpm build:antd`
+
+## 7. Estado del repositorio (2026-12-07)
+
+- El HEAD del frontend (commit `a62216e`) contiene código de **otro proyecto** (jurados, rúbricas, `com.example.proyecto`). El frontend del restaurante está **sin commitear** en `frontend/apps/web-antd/src/` (`api/restaurante/`, `views/restaurante/`, `store/sesion.ts`, etc.). Antes de borrar o restaurar archivos de esa carpeta, pregunta.
+- `backend/src/main/resources/db/migration/V1__acceso_usuarios_roles_permisos.sql` aparece modificada sin commitear. Trátala como migración potencialmente ya aplicada: no la vuelvas a tocar. Ver skill de migraciones.
+- `docs/` menciona una migración `V13` y un `.env.produccion.example` que hoy no existen. Verifica antes de citarlos.
+- Hay archivos generados versionados (p. ej. `target/classes/application.properties`, `apps/web-antd/node_modules/.vite/`). No los incluyas en cambios de funcionalidad.
+
+## 8. Convenciones de código y commits
+
+- Nombres de dominio en español, como el código alrededor. Sigue el estilo del archivo que editas.
+- Commits: Conventional Commits en español o inglés, según el historial reciente del archivo: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
+- PRs: explicar el cambio visible, listar comandos de verificación y señalar migraciones o cambios de configuración.

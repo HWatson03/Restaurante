@@ -7,100 +7,97 @@ import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
 import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
 
-import { notification } from 'ant-design-vue';
 import { defineStore } from 'pinia';
 
-import { getUserInfoApi, homePathPorRol, loginApi, logoutApi } from '#/api';
-import { $t } from '#/locales';
+import * as acceso from '#/api/restaurante/acceso';
+import { useSesionStore } from '#/store/sesion';
+
+/** Ruta a la que se obliga al usuario cuando debe cambiar su contraseña. */
+export const RUTA_CAMBIAR_PASSWORD = '/cambiar-password';
 
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();
   const userStore = useUserStore();
+  const sesion = useSesionStore();
   const router = useRouter();
 
   const loginLoading = ref(false);
 
   /**
-   * Maneja el proceso de login de forma asíncrona
-   * Asynchronously handle the login process
-   * @param params datos del formulario de login
+   * Inicia sesión con las credenciales del formulario de Vben (`username`, `password`).
+   * El backend devuelve el token; después se carga la identidad y los permisos
+   * de la sucursal activa, que alimentan menús y rutas.
    */
   async function authLogin(
     params: Recordable<any>,
     onSuccess?: () => Promise<void> | void,
   ) {
-    // Procesa el login del usuario de forma asíncrona y obtiene el accessToken
     let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-      const { accessToken, refreshToken, roles } = await loginApi(params);
+      const token = await acceso.login(params.username, params.password);
 
-      // Si se obtuvo el accessToken correctamente
-      if (accessToken) {
-        accessStore.setAccessToken(accessToken);
-        accessStore.setRefreshToken(refreshToken);
+      accessStore.setAccessToken(token.accessToken);
+      accessStore.setRefreshToken(token.refreshToken);
+      // Se fuerza la regeneración de menús y rutas para el nuevo usuario.
+      accessStore.setIsAccessChecked(false);
 
-        // El backend no expone códigos de permisos: el control de acceso se
-        // hace por rol, así que los accessCodes derivan del `rol` del login.
-        accessStore.setAccessCodes(roles);
+      userInfo = await fetchUserInfo(token.debeCambiarPassword);
 
-        // `/auth/me` devuelve token null; se conserva el ya emitido en login.
-        userInfo = await fetchUserInfo();
-        userInfo.token = accessToken;
-        userInfo.homePath = homePathPorRol(roles[0]);
-
-        userStore.setUserInfo(userInfo);
-
-        if (accessStore.loginExpired) {
-          accessStore.setLoginExpired(false);
-        } else {
-          onSuccess
-            ? await onSuccess?.()
-            : await router.push(
-                userInfo.homePath || preferences.app.defaultHomePath,
-              );
-        }
-
-        if (userInfo?.realName) {
-          notification.success({
-            description: `${$t('authentication.loginSuccessDesc')}:${userInfo?.realName}`,
-            duration: 3,
-            message: $t('authentication.loginSuccess'),
-          });
-        }
+      if (token.debeCambiarPassword) {
+        await router.push(RUTA_CAMBIAR_PASSWORD);
+      } else if (onSuccess) {
+        await onSuccess();
+      } else {
+        await router.push(userInfo.homePath || preferences.app.defaultHomePath);
       }
     } finally {
       loginLoading.value = false;
     }
-
-    return {
-      userInfo,
-    };
+    return { userInfo };
   }
 
+  /** Cierra la sesión en el backend (revoca la sesión) y limpia el estado local. */
   async function logout(redirect: boolean = true) {
-    // El backend es stateless: se le avisa y se descarta el token local.
     try {
-      await logoutApi();
+      await acceso.logout();
     } catch {
-      // no hacer nada
+      // La sesión puede haber expirado: igual se limpia el estado local.
     }
     resetAllStores();
+    sesion.limpiar();
     accessStore.setLoginExpired(false);
 
-    // Volver al login llevando la ruta actual
     await router.replace({
       path: LOGIN_PATH,
       query: redirect
-        ? {
-            redirect: encodeURIComponent(router.currentRoute.value.fullPath),
-          }
+        ? { redirect: encodeURIComponent(router.currentRoute.value.fullPath) }
         : {},
     });
   }
 
-  async function fetchUserInfo() {
-    const userInfo = await getUserInfoApi();
+  /**
+   * Carga `/acceso/yo` y deja la identidad, los permisos y la sucursal en los stores.
+   * Los permisos se exponen como `roles` (para menús vía `meta.authority`) y como
+   * `accessCodes` (para la directiva `v-access`).
+   */
+  async function fetchUserInfo(
+    debeCambiarPassword = sesion.debeCambiarPassword,
+  ) {
+    const identidad = await acceso.yo();
+    sesion.establecer(identidad, debeCambiarPassword);
+    accessStore.setAccessCodes(identidad.permisos);
+
+    const userInfo: UserInfo = {
+      avatar: '',
+      desc: `Sucursal #${identidad.idSucursal}`,
+      homePath: '/inicio',
+      realName: identidad.nombreUsuario,
+      roles: identidad.permisos,
+      token: accessStore.accessToken ?? '',
+      userId: String(identidad.idUsuario),
+      username: identidad.nombreUsuario,
+    };
     userStore.setUserInfo(userInfo);
     return userInfo;
   }
