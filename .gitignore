@@ -22,6 +22,14 @@
 /backend/build/
 /backend/logs/
 
+# Respaldos de la base (contienen datos reales)
+/backups/
+
+# Dependencias y artefactos de build en cualquier carpeta (no se versionan)
+node_modules/
+/target/
+dist/
+
 # Frontend
 /frontend/node_modules/
 /frontend/dist/
