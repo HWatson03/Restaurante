@@ -254,7 +254,8 @@ class InventarioEtapa3IntegrationTest {
     }
     private Fixture fixture(){
         String suffix=UUID.randomUUID().toString();
-        Long user=jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,nombre_completo,password_hash) VALUES (?,?,?) RETURNING id_usuario",Long.class,"inventory-test-"+suffix,"Prueba inventario","invalid-hash");
+        Long persona=jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",Long.class,"Prueba inventario");
+        Long user=jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",Long.class,"inventory-test-"+suffix,persona,"invalid-hash");
         Long branch=jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",Long.class,"Sucursal inventario "+suffix);
         Long role=jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre='Administrador'",Long.class);
         jdbc.update("INSERT INTO asignaciones_usuario_sucursal(id_usuario,id_sucursal,id_rol,es_sucursal_operativa) VALUES (?,?,?,true)",user,branch,role);

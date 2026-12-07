@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import res.restaurante.restaurante.config.audit.AuditableEntity;
 
@@ -19,8 +21,9 @@ public class Usuario extends AuditableEntity {
     @Column(name = "nombre_usuario", nullable = false, length = 80, unique = true)
     private String nombreUsuario;
 
-    @Column(name = "nombre_completo", nullable = false, length = 160)
-    private String nombreCompleto;
+    @ManyToOne(optional = false, fetch = jakarta.persistence.FetchType.EAGER)
+    @JoinColumn(name = "id_persona", nullable = false)
+    private Persona persona;
 
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
@@ -37,9 +40,9 @@ public class Usuario extends AuditableEntity {
     protected Usuario() {
     }
 
-    public Usuario(String nombreUsuario, String nombreCompleto, String passwordHash, boolean debeCambiarPassword) {
+    public Usuario(String nombreUsuario, Persona persona, String passwordHash, boolean debeCambiarPassword) {
         this.nombreUsuario = nombreUsuario;
-        this.nombreCompleto = nombreCompleto;
+        this.persona = persona;
         this.passwordHash = passwordHash;
         this.debeCambiarPassword = debeCambiarPassword;
     }
@@ -53,7 +56,11 @@ public class Usuario extends AuditableEntity {
     }
 
     public String getNombreCompleto() {
-        return nombreCompleto;
+        return persona.getNombreCompleto();
+    }
+
+    public Persona getPersona() {
+        return persona;
     }
 
     public String getPasswordHash() {

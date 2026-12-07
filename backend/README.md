@@ -27,6 +27,7 @@ El mismo `.env` se utiliza en desarrollo. Para producción, sustituye el archivo
 - JWT Bearer sin estado, con tokens de acceso y refresco separados.
 - `JwtService` genera y valida los tokens; el filtro solo acepta tokens de acceso para autenticar solicitudes.
 - Login, renovación rotativa, cierre de sesión, cambio de contraseña y creación única del administrador inicial se exponen en `/api/v1/auth`.
+- Cada usuario de acceso se relaciona con una persona; una persona puede tener varias cuentas. La migración Flyway `V13` conserva los nombres de cuentas existentes y separa sus datos personales. Los flujos de alta reciben `persona` aparte de `nombreUsuario` y contraseña.
 - Las demás rutas requieren autenticación; la actividad, expiración y revocación de sesión se verifican contra persistencia.
 - La API `/api/v1/acceso` administra usuarios, roles, permisos, sucursales y excepciones individuales; las consultas de usuarios y permisos se acotan a sucursal.
 - La API `/api/v1/catalogo` administra productos por sucursal, variantes, precios por canal con historial, proveedores, unidades, equivalencias, disponibilidad agotada, políticas de devolución y recetas versionadas. La pregunta 12 sigue sin configuraciones de extras o sustituciones.

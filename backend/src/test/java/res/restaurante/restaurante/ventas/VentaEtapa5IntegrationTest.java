@@ -261,7 +261,8 @@ class VentaEtapa5IntegrationTest {
 
     private Fixture fixture(){
         String suffix=UUID.randomUUID().toString();
-        Long user=jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,nombre_completo,password_hash) VALUES (?,?,?) RETURNING id_usuario",Long.class,"venta-"+suffix,"Prueba ventas","hash-no-utilizable");
+        Long persona=jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",Long.class,"Prueba ventas");
+        Long user=jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",Long.class,"venta-"+suffix,persona,"hash-no-utilizable");
         Long branch=jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",Long.class,"Sucursal venta "+suffix);
         Long admin=jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre='Administrador'",Long.class);
         jdbc.update("INSERT INTO asignaciones_usuario_sucursal(id_usuario,id_sucursal,id_rol,es_sucursal_operativa) VALUES (?,?,?,true)",user,branch,admin);

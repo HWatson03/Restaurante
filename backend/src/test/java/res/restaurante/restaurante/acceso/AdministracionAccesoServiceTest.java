@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.acceso.entidad.Rol;
 import res.restaurante.restaurante.acceso.repositorio.AccesoRepository;
+import res.restaurante.restaurante.acceso.repositorio.PersonaRepository;
 import res.restaurante.restaurante.acceso.repositorio.RolRepository;
 import res.restaurante.restaurante.acceso.repositorio.SucursalRepository;
 import res.restaurante.restaurante.acceso.repositorio.UsuarioRepository;
@@ -27,6 +28,7 @@ import res.restaurante.restaurante.config.security.JwtUser;
 
 class AdministracionAccesoServiceTest {
     private UsuarioRepository usuarios;
+    private PersonaRepository personas;
     private SucursalRepository sucursales;
     private RolRepository roles;
     private AccesoRepository datos;
@@ -39,12 +41,13 @@ class AdministracionAccesoServiceTest {
     @BeforeEach
     void preparar() {
         usuarios = mock(UsuarioRepository.class);
+        personas = mock(PersonaRepository.class);
         sucursales = mock(SucursalRepository.class);
         roles = mock(RolRepository.class);
         datos = mock(AccesoRepository.class);
         acceso = mock(AccesoService.class);
         encoder = mock(PasswordEncoder.class);
-        servicio = new AdministracionAccesoService(usuarios, sucursales, roles, datos,
+        servicio = new AdministracionAccesoService(usuarios, personas, sucursales, roles, datos,
                 encoder, acceso);
         admin = new JwtUser(1L, "admin", "session", "00000000-0000-0000-0000-000000000001", 1L, 0L);
         rol = new Rol("Administrador", "Administración");
@@ -81,7 +84,9 @@ class AdministracionAccesoServiceTest {
     @Test
     void resetPasswordRequiresChangeAndRevokesOldSessions() {
         var usuario = new res.restaurante.restaurante.acceso.entidad.Usuario(
-                "cajera", "Cajera de prueba", "hash-anterior", false);
+                "cajera", new res.restaurante.restaurante.acceso.entidad.Persona(
+                        null, "Cajera de prueba", null, null, null, null, null, null, null),
+                "hash-anterior", false);
         when(usuarios.findById(8L)).thenReturn(Optional.of(usuario));
         when(encoder.encode("NuevaClaveTemporal123")).thenReturn("hash-temporal-nuevo");
         when(usuarios.save(usuario)).thenReturn(usuario);
@@ -109,7 +114,9 @@ class AdministracionAccesoServiceTest {
     @Test
     void cannotDeactivateTheLastAdministrator() {
         var usuario = new res.restaurante.restaurante.acceso.entidad.Usuario(
-                "admin2", "Segundo administrador", "hash", false);
+                "admin2", new res.restaurante.restaurante.acceso.entidad.Persona(
+                        null, "Segundo administrador", null, null, null, null, null, null, null),
+                "hash", false);
         when(usuarios.findById(8L)).thenReturn(Optional.of(usuario));
         when(datos.esAdministradorEfectivo(8L)).thenReturn(true);
         when(datos.contarAdministradoresEfectivos()).thenReturn(1L);
@@ -134,7 +141,8 @@ class AdministracionAccesoServiceTest {
         when(datos.permisosDelRol(7L)).thenReturn(java.util.List.of("roles.administrar"));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> servicio.crearUsuario(branchAdmin, "nuevo-admin", "Nuevo administrador",
+                () -> servicio.crearUsuario(branchAdmin, "nuevo-admin", null,
+                        new PersonaDatos("1234567", "Nuevo", "Administrador", null, null, null, null, null, null),
                         "ClaveTemporalSegura123", 2L, 7L));
 
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
@@ -158,7 +166,9 @@ class AdministracionAccesoServiceTest {
     void branchAdministratorCannotResetGlobalAdministratorPassword() {
         JwtUser branchAdmin = new JwtUser(2L, "branch-admin", "session", "session-id", 1L, 0L);
         var globalAdmin = new res.restaurante.restaurante.acceso.entidad.Usuario(
-                "global-admin", "Administrador global", "hash", false);
+                "global-admin", new res.restaurante.restaurante.acceso.entidad.Persona(
+                        null, "Administrador global", null, null, null, null, null, null, null),
+                "hash", false);
         when(usuarios.findById(8L)).thenReturn(Optional.of(globalAdmin));
         when(datos.esAdministradorEfectivo(8L)).thenReturn(true);
         when(acceso.permisos(2L, 1L)).thenReturn(Set.of("usuarios.administrar"));
@@ -174,7 +184,9 @@ class AdministracionAccesoServiceTest {
     void branchAdministratorCannotDeactivateGlobalAdministrator() {
         JwtUser branchAdmin = new JwtUser(2L, "branch-admin", "session", "session-id", 1L, 0L);
         var globalAdmin = new res.restaurante.restaurante.acceso.entidad.Usuario(
-                "global-admin", "Administrador global", "hash", false);
+                "global-admin", new res.restaurante.restaurante.acceso.entidad.Persona(
+                        null, "Administrador global", null, null, null, null, null, null, null),
+                "hash", false);
         when(usuarios.findById(8L)).thenReturn(Optional.of(globalAdmin));
         when(datos.esAdministradorEfectivo(8L)).thenReturn(true);
 

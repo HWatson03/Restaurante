@@ -2,6 +2,7 @@ package res.restaurante.restaurante.acceso;
 
 import java.util.List;
 import java.util.Set;
+import java.time.LocalDate;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -47,14 +48,15 @@ public class AccesoController {
                                                     @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "20") int tamano,
                                                     @RequestParam(defaultValue = "true") boolean activo) {
         Page<Usuario> page = administracion.listarUsuarios(principal(auth), pagina, tamano, activo);
-        return PaginacionApi.desde(page.map(u -> new UsuarioRespuesta(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), u.isActivo())));
+        return PaginacionApi.desde(page.map(AccesoController::respuestaUsuario));
     }
 
     @PostMapping("/usuarios")
     public UsuarioRespuesta crearUsuario(Authentication auth, @Valid @RequestBody CrearUsuario request) {
-        Usuario u = administracion.crearUsuario(principal(auth), request.nombreUsuario(), request.nombreCompleto(),
+        Usuario u = administracion.crearUsuario(principal(auth), request.nombreUsuario(), request.idPersona(),
+                request.persona(),
                 request.passwordTemporal(), request.idSucursal(), request.idRol());
-        return new UsuarioRespuesta(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), u.isActivo());
+        return respuestaUsuario(u);
     }
 
     @PatchMapping("/usuarios/{idUsuario}/activo")
@@ -154,8 +156,17 @@ public class AccesoController {
         return user;
     }
 
+    private static UsuarioRespuesta respuestaUsuario(Usuario usuario) {
+        var persona = usuario.getPersona();
+        var vistaPersona = new PersonaRespuesta(persona.getIdPersona(), persona.getCi(), persona.getNombres(),
+                persona.getPaterno(), persona.getMaterno(), persona.getEmail(), persona.getTelefono(),
+                persona.getDireccion(), persona.getFecNacimiento(), persona.getTipoSexo());
+        return new UsuarioRespuesta(usuario.getIdUsuario(), usuario.getNombreUsuario(),
+                persona.getNombreCompleto(), vistaPersona, usuario.isActivo());
+    }
+
     public record CrearUsuario(@NotBlank @Size(max = 80) String nombreUsuario,
-                               @NotBlank @Size(max = 160) String nombreCompleto,
+                               Long idPersona, @Valid PersonaDatos persona,
                                @NotBlank @Size(min = 12, max = 72) String passwordTemporal, @NotNull Long idSucursal,
                                @NotNull Long idRol) {
     }
@@ -188,7 +199,13 @@ public class AccesoController {
     public record Identidad(Long idUsuario, String nombreUsuario, Long idSucursal, Set<String> permisos) {
     }
 
-    public record UsuarioRespuesta(Long idUsuario, String nombreUsuario, String nombreCompleto, boolean activo) {
+    public record UsuarioRespuesta(Long idUsuario, String nombreUsuario, String nombreCompleto,
+                                   PersonaRespuesta persona, boolean activo) {
+    }
+
+    public record PersonaRespuesta(Long idPersona, String ci, String nombres, String paterno, String materno,
+                                   String email, String telefono, String direccion, LocalDate fecNacimiento,
+                                   String tipoSexo) {
     }
 
     public record RolRespuesta(Long idRol, String nombre, String descripcion, Set<String> permisos, boolean protegido) {

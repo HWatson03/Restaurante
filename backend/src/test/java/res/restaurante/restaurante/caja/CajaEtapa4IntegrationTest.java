@@ -211,8 +211,10 @@ class CajaEtapa4IntegrationTest {
 
     private Fixture fixture() {
         String suffix = UUID.randomUUID().toString();
-        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,nombre_completo,password_hash) VALUES (?,?,?) RETURNING id_usuario",
-                Long.class, "caja-test-" + suffix, "Prueba caja", "invalid-hash");
+        Long personaId = jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",
+                Long.class, "Prueba caja");
+        Long userId = jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",
+                Long.class, "caja-test-" + suffix, personaId, "invalid-hash");
         Long branchId = jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",
                 Long.class, "Sucursal caja " + suffix);
         Long roleId = jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre='Administrador'", Long.class);

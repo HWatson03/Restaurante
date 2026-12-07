@@ -2,9 +2,11 @@ package res.restaurante.restaurante.acceso;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,7 +25,12 @@ public class AuthController {
 
     @PostMapping("/initial-admin")
     public AutenticacionService.TokenRespuesta crearAdministrador(@Valid @RequestBody AdminInicialRequest request) {
-        return autenticacion.crearAdministradorInicial(request.nombreUsuario(), request.nombreCompleto(), request.password(), request.nombreSucursal());
+        return autenticacion.crearAdministradorInicial(request.nombreUsuario(), request.persona(), request.password(), request.nombreSucursal());
+    }
+
+    @GetMapping("/initial-admin/status")
+    public InitialAdminStatus estadoAdministradorInicial() {
+        return new InitialAdminStatus(autenticacion.permiteAdministradorInicial());
     }
 
     @PostMapping("/login")
@@ -53,10 +60,12 @@ public class AuthController {
     }
 
     public record AdminInicialRequest(@NotBlank @Size(max = 80) String nombreUsuario,
-                                      @NotBlank @Size(max = 160) String nombreCompleto,
+                                      @NotNull @Valid PersonaDatos persona,
                                       @NotBlank @Size(min = 12, max = 72) String password,
                                       @NotBlank @Size(max = 120) String nombreSucursal) {
     }
+
+    public record InitialAdminStatus(boolean disponible) {}
 
     public record LoginRequest(@NotBlank String nombreUsuario, @NotBlank String password) {
     }

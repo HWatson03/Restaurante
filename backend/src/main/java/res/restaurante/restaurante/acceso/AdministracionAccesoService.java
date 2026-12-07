@@ -14,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.acceso.entidad.Rol;
+import res.restaurante.restaurante.acceso.entidad.Persona;
 import res.restaurante.restaurante.acceso.entidad.Sucursal;
 import res.restaurante.restaurante.acceso.entidad.Usuario;
+import res.restaurante.restaurante.acceso.repositorio.PersonaRepository;
 import res.restaurante.restaurante.acceso.repositorio.RolRepository;
 import res.restaurante.restaurante.acceso.repositorio.SucursalRepository;
 import res.restaurante.restaurante.acceso.repositorio.UsuarioRepository;
@@ -28,16 +30,19 @@ public class AdministracionAccesoService {
             "usuarios.consultar", "usuarios.administrar", "roles.administrar",
             "permisos.asignar", "sucursales.administrar");
     private final UsuarioRepository usuarios;
+    private final PersonaRepository personas;
     private final SucursalRepository sucursales;
     private final RolRepository roles;
     private final AccesoRepository datosAcceso;
     private final PasswordEncoder encoder;
     private final AccesoService acceso;
 
-    public AdministracionAccesoService(UsuarioRepository usuarios, SucursalRepository sucursales,
+    public AdministracionAccesoService(UsuarioRepository usuarios, PersonaRepository personas,
+                                       SucursalRepository sucursales,
                                        RolRepository roles, AccesoRepository datosAcceso, PasswordEncoder encoder,
                                        AccesoService acceso) {
         this.usuarios = usuarios;
+        this.personas = personas;
         this.sucursales = sucursales;
         this.roles = roles;
         this.datosAcceso = datosAcceso;
@@ -46,7 +51,8 @@ public class AdministracionAccesoService {
     }
 
     @Transactional
-    public Usuario crearUsuario(JwtUser actor, String nombreUsuario, String nombreCompleto, String passwordTemporal,
+    public Usuario crearUsuario(JwtUser actor, String nombreUsuario, Long idPersona, PersonaDatos datosPersona,
+                                String passwordTemporal,
                                 Long idSucursal, Long idRol) {
         exigirEnSucursal(actor, idSucursal, "usuarios.administrar");
         if (usuarios.existsByNombreUsuario(nombreUsuario.trim()))
@@ -56,7 +62,17 @@ public class AdministracionAccesoService {
         validarLongitudBCrypt(passwordTemporal);
         Rol rol = roles.findById(idRol).filter(Rol::isActivo).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         exigirGlobalParaAsignarAdministrador(actor, rol.getIdRol());
-        Usuario usuario = usuarios.save(new Usuario(nombreUsuario.trim(), nombreCompleto.trim(), encoder.encode(passwordTemporal), true));
+        if ((idPersona == null) == (datosPersona == null))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Indique idPersona para vincular una persona existente o persona para crearla");
+        Persona persona = idPersona != null
+                ? personas.findById(idPersona).orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Persona inexistente"))
+                : personas.findByCiIgnoreCase(datosPersona.ci().trim()).orElseGet(() -> personas.save(new Persona(
+                        datosPersona.ci(), datosPersona.nombres(), datosPersona.paterno(), datosPersona.materno(),
+                        datosPersona.email(), datosPersona.telefono(), datosPersona.direccion(),
+                        datosPersona.fecNacimiento(), datosPersona.tipoSexo())));
+        Usuario usuario = usuarios.save(new Usuario(nombreUsuario.trim(), persona, encoder.encode(passwordTemporal), true));
         datosAcceso.crearAsignacion(usuario.getIdUsuario(), sucursal.getIdSucursal(), rol.getIdRol(), true, actor.userId());
         evento(actor.userId(), usuario.getIdUsuario(), idSucursal, "USUARIO_CREADO", "{\"rolId\":" + idRol + "}");
         return usuario;
