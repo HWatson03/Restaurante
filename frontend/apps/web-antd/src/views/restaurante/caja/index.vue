@@ -7,8 +7,11 @@ import {
   Alert,
   Button,
   Card,
+  Descriptions,
+  DescriptionsItem,
   Input,
   InputNumber,
+  message,
   Modal,
   Segmented,
   Select,
@@ -16,11 +19,17 @@ import {
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/caja';
 import { useSesionStore } from '#/store/sesion';
+import {
+  diferenciaCierre,
+  hayDiferencia,
+  validarCierre,
+  validarGasto,
+  validarRetiro,
+} from '#/utils/caja';
 import {
   ejecutar,
   etiquetaEstado,
@@ -59,11 +68,62 @@ async function cargarSesiones() {
     (await intentar(() => api.listarSesiones(requerir(idSucursal.value)))) ??
     [];
   cargandoSesiones.value = false;
+  await cargarTurno();
 }
 
 const sesionAbierta = computed(
   () => sesiones.value.find((s) => s.estado === 'ABIERTA') ?? null,
 );
+
+const miUsuario = computed(() => sesion.identidad?.idUsuario ?? null);
+function esMia(s: api.SesionCaja) {
+  return s.idResponsable !== null && s.idResponsable === miUsuario.value;
+}
+const esMiCaja = computed(
+  () => !!sesionAbierta.value && esMia(sesionAbierta.value),
+);
+
+/* Turno: situación de la sucursal y desglose del efectivo esperado. */
+const turno = ref<api.Turno | null>(null);
+const resumen = ref<api.Resumen | null>(null);
+const custodiaPendiente = computed(() => turno.value?.custodiaPendiente ?? null);
+const disponibleCaja = computed(() => resumen.value?.efectivoEsperado ?? 0);
+const esperadoCierre = computed(() => resumen.value?.efectivoEsperado ?? 0);
+const diferenciaVista = computed(() =>
+  diferenciaCierre(esperadoCierre.value, Number(formCierre.efectivoContado)),
+);
+const diferenciaApertura = computed(() =>
+  custodiaPendiente.value
+    ? diferenciaCierre(
+        custodiaPendiente.value.montoPendiente,
+        Number(formAbrir.fondoInicial),
+      )
+    : 0,
+);
+
+// Claves de idempotencia: una por formulario abierto; se reutilizan en los reintentos.
+const claveMovimiento = ref(api.nuevaClave());
+const claveGasto = ref(api.nuevaClave());
+const claveCorreccion = ref(api.nuevaClave());
+
+async function cargarTurno() {
+  if (idSucursal.value === null) return;
+  turno.value =
+    (await intentar(() => api.obtenerTurno(requerir(idSucursal.value)))) ??
+    null;
+  const abierta = turno.value?.sesionAbierta ?? null;
+  resumen.value = abierta
+    ? ((await intentar(() =>
+        api.obtenerResumen(requerir(idSucursal.value), abierta.idSesion),
+      )) ?? null)
+    : null;
+}
+
+function etiquetaMetodo(metodo: string) {
+  if (metodo === 'EFECTIVO') return 'Efectivo';
+  if (metodo === 'QR') return 'QR';
+  return metodo;
+}
 
 const columnasSesiones: TableColumnsType<api.SesionCaja> = [
   { key: 'id', title: 'Sesión', width: 90 },
@@ -84,6 +144,8 @@ async function abrirCaja() {
     api.abrirSesion(requerir(idSucursal.value), {
       fondoInicial: Number(formAbrir.fondoInicial),
       idResponsable: sesion.identidad?.idUsuario,
+      // Si hay efectivo pendiente de la caja anterior, se transfiere automáticamente a esta apertura.
+      idSesionOrigen: custodiaPendiente.value?.idSesionOrigen,
     }),
   );
   if (res) {
@@ -95,7 +157,7 @@ async function abrirCaja() {
 
 /* ---------- Movimientos y cierre ---------- */
 
-const modalMovimiento = ref<null | 'deposito' | 'retiro'>(null);
+const modalMovimiento = ref<'deposito' | 'retiro' | null>(null);
 const formMovimiento = reactive({ monto: 0 as number, referencia: '' });
 const sesionOperada = ref<api.SesionCaja | null>(null);
 
@@ -105,6 +167,7 @@ function abrirMovimiento(
 ) {
   sesionOperada.value = sesionCaja;
   Object.assign(formMovimiento, { monto: 0, referencia: '' });
+  claveMovimiento.value = api.nuevaClave();
   modalMovimiento.value = tipo;
 }
 
@@ -119,6 +182,16 @@ async function guardarMovimiento() {
     message.warning('Indique monto y referencia.');
     return;
   }
+  if (modalMovimiento.value === 'retiro') {
+    const error = validarRetiro({
+      disponible: disponibleCaja.value,
+      monto: Number(formMovimiento.monto),
+    });
+    if (error) {
+      message.warning(error);
+      return;
+    }
+  }
   const body = {
     monto: Number(formMovimiento.monto),
     referencia: formMovimiento.referencia.trim(),
@@ -129,11 +202,13 @@ async function guardarMovimiento() {
           requerir(idSucursal.value),
           requerir(sesionOperada.value).idSesion,
           body,
+          claveMovimiento.value,
         )
       : api.registrarRetiro(
           requerir(idSucursal.value),
           requerir(sesionOperada.value).idSesion,
           body,
+          claveMovimiento.value,
         ),
   );
   if (res) {
@@ -158,6 +233,15 @@ function abrirCierre(sesionCaja: api.SesionCaja) {
 
 async function cerrarCaja() {
   if (!sesionOperada.value || idSucursal.value === null) return;
+  const error = validarCierre({
+    contado: Number(formCierre.efectivoContado),
+    esperado: esperadoCierre.value,
+    motivo: formCierre.motivo,
+  });
+  if (error) {
+    message.warning(error);
+    return;
+  }
   const res = await intentar(() =>
     api.cerrarSesion(
       requerir(idSucursal.value),
@@ -209,13 +293,14 @@ const guardandoGasto = ref(false);
 const formGasto = reactive({
   descripcion: '',
   fechaComprobante: '',
-  idCategoria: undefined as undefined | number,
+  idCategoria: undefined as number | undefined,
   metodoPago: 'EFECTIVO' as api.MetodoPagoGasto,
   monto: 0 as number,
   nuevaCategoria: '',
 });
 
 function abrirGasto() {
+  claveGasto.value = api.nuevaClave();
   Object.assign(formGasto, {
     descripcion: '',
     fechaComprobante: '',
@@ -247,12 +332,25 @@ async function registrarGasto() {
     message.warning('Debe haber una caja abierta para registrar gastos.');
     return;
   }
+  if (!esMiCaja.value) {
+    message.warning('La caja abierta está a cargo de otro cajero.');
+    return;
+  }
   if (
     !formGasto.idCategoria ||
     !formGasto.descripcion.trim() ||
     !(formGasto.monto > 0)
   ) {
     message.warning('Complete categoría, descripción y monto.');
+    return;
+  }
+  const errorGasto = validarGasto({
+    disponible: disponibleCaja.value,
+    metodo: formGasto.metodoPago,
+    monto: Number(formGasto.monto),
+  });
+  if (errorGasto) {
+    message.warning(errorGasto);
     return;
   }
   guardandoGasto.value = true;
@@ -267,6 +365,7 @@ async function registrarGasto() {
         metodoPago: formGasto.metodoPago,
         monto: Number(formGasto.monto),
       },
+      claveGasto.value,
     ),
   );
   guardandoGasto.value = false;
@@ -278,13 +377,14 @@ async function registrarGasto() {
   }
 }
 
-const gastoCorregir = ref<null | api.Gasto>(null);
+const gastoCorregir = ref<api.Gasto | null>(null);
 const motivoCorreccion = ref('');
 const corrigiendo = ref(false);
 
 function abrirCorreccion(gasto: api.Gasto) {
   gastoCorregir.value = gasto;
   motivoCorreccion.value = '';
+  claveCorreccion.value = api.nuevaClave();
 }
 
 async function corregir() {
@@ -299,6 +399,7 @@ async function corregir() {
       requerir(idSucursal.value),
       requerir(gastoCorregir.value).idGasto,
       motivoCorreccion.value.trim(),
+      claveCorreccion.value,
     ),
   );
   corrigiendo.value = false;
@@ -327,19 +428,76 @@ onMounted(() => {
       ]"
     />
 
+    <Alert
+      v-if="seccion === 'sesiones' && custodiaPendiente"
+      type="warning"
+      show-icon
+      :message="`Hay ${formatearMonto(custodiaPendiente.montoPendiente)} pendientes de entregar de la caja #${custodiaPendiente.idSesionOrigen}.`"
+      description="Al abrir la siguiente caja se transferirán a ella y la diferencia de apertura se registrará automáticamente."
+    />
+
+    <Card
+      v-if="seccion === 'sesiones' && resumen"
+      :title="`Turno de caja #${resumen.idSesion}`"
+    >
+      <Descriptions :column="2" size="small" bordered>
+        <DescriptionsItem label="Fondo inicial">
+{{
+          formatearMonto(resumen.fondoInicial)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Ventas en efectivo">
+{{
+          formatearMonto(resumen.ventasEfectivo)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Devoluciones en efectivo">
+{{
+          formatearMonto(resumen.devolucionesEfectivo)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Depósitos">
+{{
+          formatearMonto(resumen.depositos)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Retiros">
+{{
+          formatearMonto(resumen.retiros)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Gastos en efectivo">
+{{
+          formatearMonto(resumen.gastosEfectivo)
+        }}
+</DescriptionsItem>
+        <DescriptionsItem label="Efectivo esperado en caja" :span="2">
+          <strong>{{ formatearMonto(resumen.efectivoEsperado) }}</strong>
+        </DescriptionsItem>
+      </Descriptions>
+      <div class="mt-3">
+        <span class="mr-2">Cobros por método ({{ resumen.cantidadVentas }} ventas):</span>
+        <Tag v-for="p in resumen.ventasPorMetodo" :key="p.metodo">
+          {{ etiquetaMetodo(p.metodo) }}: {{ formatearMonto(p.monto) }}
+        </Tag>
+        <span v-if="resumen.ventasPorMetodo.length === 0">Sin cobros en este turno</span>
+      </div>
+    </Card>
+
     <Card v-if="seccion === 'sesiones'" title="Sesiones de caja">
       <template #extra>
         <Space>
-          <Tag v-if="sesionAbierta" color="green"
-            >Caja abierta #{{ sesionAbierta.idSesion }}</Tag
-          >
+          <Tag v-if="sesionAbierta" color="green">
+Caja abierta #{{ sesionAbierta.idSesion }}
+</Tag>
           <Tag v-else>Sin caja abierta</Tag>
           <Button
             v-if="puedeAbrir && !sesionAbierta"
             type="primary"
             @click="modalAbrir = true"
-            >Abrir caja</Button
-          >
+            >
+Abrir caja
+</Button>
         </Space>
       </template>
       <Table
@@ -352,46 +510,59 @@ onMounted(() => {
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'id'">#{{ record.idSesion }}</template>
-          <template v-else-if="column.key === 'apertura'">{{
+          <template v-else-if="column.key === 'apertura'">
+{{
             formatearFechaHora(record.fechaApertura)
-          }}</template>
-          <template v-else-if="column.key === 'fondo'">{{
+          }}
+</template>
+          <template v-else-if="column.key === 'fondo'">
+{{
             formatearMonto(record.fondoInicial)
-          }}</template>
+          }}
+</template>
           <template v-else-if="column.key === 'estado'">
-            <Tag :color="record.estado === 'ABIERTA' ? 'green' : 'default'">{{
+            <Tag :color="record.estado === 'ABIERTA' ? 'green' : 'default'">
+{{
               etiquetaEstado(record.estado)
-            }}</Tag>
+            }}
+</Tag>
           </template>
-          <template v-else-if="column.key === 'cierre'">{{
+          <template v-else-if="column.key === 'cierre'">
+{{
             formatearFechaHora(record.fechaCierre)
-          }}</template>
-          <template v-else-if="column.key === 'diferencia'">{{
+          }}
+</template>
+          <template v-else-if="column.key === 'diferencia'">
+{{
             formatearMonto(record.diferencia)
-          }}</template>
+          }}
+</template>
           <template
             v-else-if="column.key === 'acciones' && record.estado === 'ABIERTA'"
           >
             <Space>
               <Button
-                v-if="puedeRetiros"
+                v-if="puedeRetiros && esMia(record as api.SesionCaja)"
                 size="small"
                 @click="abrirMovimiento('deposito', record as api.SesionCaja)"
-                >Depósito</Button
-              >
+                >
+Depósito
+</Button>
               <Button
-                v-if="puedeRetiros"
+                v-if="puedeRetiros && esMia(record as api.SesionCaja)"
                 size="small"
                 @click="abrirMovimiento('retiro', record as api.SesionCaja)"
-                >Retiro</Button
-              >
+                >
+Retiro
+</Button>
               <Button
                 v-if="puedeCerrar"
                 size="small"
                 danger
                 @click="abrirCierre(record as api.SesionCaja)"
-                >Cerrar caja</Button
-              >
+                >
+Cerrar caja
+</Button>
             </Space>
           </template>
         </template>
@@ -403,11 +574,19 @@ onMounted(() => {
         <Button
           v-if="puedeGastos"
           type="primary"
-          :disabled="!sesionAbierta"
+          :disabled="!sesionAbierta || !esMiCaja"
           @click="abrirGasto"
-          >Registrar gasto</Button
-        >
+          >
+Registrar gasto
+</Button>
       </template>
+      <Alert
+        v-if="sesionAbierta && !esMiCaja"
+        type="warning"
+        show-icon
+        class="mb-4"
+        message="La caja abierta está a cargo de otro cajero. Para registrar gastos, abra su propia caja."
+      />
       <Alert
         v-if="!sesionAbierta"
         type="info"
@@ -424,19 +603,27 @@ onMounted(() => {
         size="middle"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'fecha'">{{
+          <template v-if="column.key === 'fecha'">
+{{
             formatearFechaHora(record.fecha)
-          }}</template>
-          <template v-else-if="column.key === 'metodo'">{{
+          }}
+</template>
+          <template v-else-if="column.key === 'metodo'">
+{{
             record.metodoPago
-          }}</template>
-          <template v-else-if="column.key === 'monto'">{{
+          }}
+</template>
+          <template v-else-if="column.key === 'monto'">
+{{
             formatearMonto(record.monto)
-          }}</template>
+          }}
+</template>
           <template v-else-if="column.key === 'estado'">
-            <Tag :color="record.estado === 'REGISTRADO' ? 'blue' : 'default'">{{
+            <Tag :color="record.estado === 'REGISTRADO' ? 'blue' : 'default'">
+{{
               etiquetaEstado(record.estado)
-            }}</Tag>
+            }}
+</Tag>
           </template>
           <template
             v-else-if="
@@ -445,9 +632,9 @@ onMounted(() => {
               record.estado === 'REGISTRADO'
             "
           >
-            <Button size="small" @click="abrirCorreccion(record as api.Gasto)"
-              >Corregir</Button
-            >
+            <Button size="small" @click="abrirCorreccion(record as api.Gasto)">
+Corregir
+</Button>
           </template>
         </template>
       </Table>
@@ -461,8 +648,15 @@ onMounted(() => {
       cancel-text="Cancelar"
       @ok="abrirCaja"
     >
-      <label
-        >Fondo inicial (Bs) *<InputNumber
+      <Alert
+        v-if="custodiaPendiente"
+        type="warning"
+        show-icon
+        class="mb-3"
+        :message="`Se transferirán ${formatearMonto(custodiaPendiente.montoPendiente)} de la caja #${custodiaPendiente.idSesionOrigen}.`"
+        :description="`Si el fondo contado no coincide, la diferencia de apertura (${formatearMonto(diferenciaApertura)}) quedará registrada.`"
+      />
+      <label>Fondo inicial (Bs) *<InputNumber
           v-model:value="formAbrir.fondoInicial"
           :min="0"
           :precision="2"
@@ -484,18 +678,22 @@ onMounted(() => {
       @cancel="modalMovimiento = null"
     >
       <Space direction="vertical" style="width: 100%">
-        <label
-          >Monto (Bs) *<InputNumber
+        <label>Monto (Bs) *<InputNumber
             v-model:value="formMovimiento.monto"
             :min="0.01"
             :precision="2"
             style="width: 100%"
         /></label>
-        <label
-          >Referencia *<Input
+        <label>Referencia *<Input
             v-model:value="formMovimiento.referencia"
             :maxlength="160"
         /></label>
+        <Alert
+          v-if="modalMovimiento === 'retiro'"
+          type="info"
+          show-icon
+          :message="`Efectivo disponible: ${formatearMonto(disponibleCaja)}`"
+        />
         <Alert
           v-if="!puedeRetiros"
           type="warning"
@@ -514,15 +712,27 @@ onMounted(() => {
       @ok="cerrarCaja"
     >
       <Space direction="vertical" style="width: 100%">
-        <label
-          >Efectivo contado (Bs) *<InputNumber
+        <Descriptions :column="1" size="small" bordered>
+          <DescriptionsItem label="Efectivo esperado">
+{{
+            formatearMonto(esperadoCierre)
+          }}
+</DescriptionsItem>
+          <DescriptionsItem label="Diferencia al contar">
+            <Tag :color="hayDiferencia(diferenciaVista) ? 'orange' : 'green'">
+{{
+              formatearMonto(diferenciaVista)
+            }}
+</Tag>
+          </DescriptionsItem>
+        </Descriptions>
+        <label>Efectivo contado (Bs) *<InputNumber
             v-model:value="formCierre.efectivoContado"
             :min="0"
             :precision="2"
             style="width: 100%"
         /></label>
-        <label
-          >Motivo (si hay diferencia)<Input
+        <label>Motivo (obligatorio si hay diferencia)<Input
             v-model:value="formCierre.motivo"
             :maxlength="240"
         /></label>
@@ -571,8 +781,7 @@ onMounted(() => {
               v-for="c in categorias"
               :key="c.idCategoria"
               :value="c.idCategoria"
-              >{{ c.nombre }}</SelectOption
-            >
+              >{{ c.nombre }}</SelectOption>
           </Select>
         </label>
         <Space v-if="puedeCategorias">
@@ -584,29 +793,24 @@ onMounted(() => {
           />
           <Button size="small" @click="crearCategoria">Crear categoría</Button>
         </Space>
-        <label
-          >Descripción *<Input
+        <label>Descripción *<Input
             v-model:value="formGasto.descripcion"
             :maxlength="240"
         /></label>
         <label>
           Método de pago *
           <Select v-model:value="formGasto.metodoPago" style="width: 100%">
-            <SelectOption value="EFECTIVO"
-              >Efectivo (sale de caja)</SelectOption
-            >
+            <SelectOption value="EFECTIVO">Efectivo (sale de caja)</SelectOption>
             <SelectOption value="OTRO">Otro (no afecta caja)</SelectOption>
           </Select>
         </label>
-        <label
-          >Monto (Bs) *<InputNumber
+        <label>Monto (Bs) *<InputNumber
             v-model:value="formGasto.monto"
             :min="0.01"
             :precision="2"
             style="width: 100%"
         /></label>
-        <label
-          >Fecha del comprobante<Input
+        <label>Fecha del comprobante<Input
             v-model:value="formGasto.fechaComprobante"
             type="date"
         /></label>

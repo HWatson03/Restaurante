@@ -38,6 +38,23 @@ export const crearAdministradorInicial = (body: {
 
 export const logout = () => requestClient.post<unknown>('/v1/auth/logout');
 
+export interface TokenSesion {
+  accessToken: string;
+  debeCambiarPassword: boolean;
+  refreshToken: string;
+}
+
+/** Solo jefe del sistema: entra como otro usuario sin contraseña. */
+export const suplantarUsuario = (idUsuario: number, idSucursal: number) =>
+  requestClient.post<TokenSesion>('/v1/auth/suplantacion', {
+    idSucursal,
+    idUsuario,
+  });
+
+/** Renueva los tokens con el refresh token (rota el refresh). */
+export const renovarSesion = (refreshToken: string) =>
+  requestClient.post<TokenSesion>('/v1/auth/refresh', { refreshToken });
+
 export const cambiarPassword = (
   passwordActual: string,
   passwordNueva: string,

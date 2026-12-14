@@ -7,6 +7,7 @@ import java.util.Set;
  */
 public enum Permiso {
     USUARIOS_CONSULTAR("usuarios.consultar"), USUARIOS_ADMINISTRAR("usuarios.administrar"),
+    USUARIOS_SUPLANTAR("usuarios.suplantar"),
     ROLES_ADMINISTRAR("roles.administrar"), PERMISOS_ASIGNAR("permisos.asignar"),
     SUCURSALES_ADMINISTRAR("sucursales.administrar"), MENU_CONSULTAR("menu.consultar"),
     MENU_EDITAR("menu.editar"), MENU_PRECIOS_EDITAR("menu.precios.editar"),

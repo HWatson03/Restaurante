@@ -10,6 +10,7 @@ import {
   Drawer,
   Input,
   InputNumber,
+  message,
   Modal,
   Popconfirm,
   Select,
@@ -18,7 +19,6 @@ import {
   Switch,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
@@ -101,11 +101,13 @@ const editando = ref<api.Producto | null>(null);
 const guardando = ref(false);
 const form = reactive({
   descripcion: '',
-  idCategoriaMenu: undefined as undefined | number,
-  idUnidadBase: undefined as undefined | number,
+  idCategoriaMenu: undefined as number | undefined,
+  idUnidadBase: undefined as number | undefined,
   nombre: '',
   permiteDevolucion: false,
   permiteReposicion: false,
+  precioDelivery: null as null | number,
+  precioSalon: null as null | number,
   tipo: 'PLATO' as api.TipoProducto,
 });
 
@@ -118,6 +120,8 @@ function abrir(producto?: api.Producto) {
     nombre: producto?.nombre ?? '',
     permiteDevolucion: producto?.permiteDevolucion ?? false,
     permiteReposicion: producto?.permiteReposicion ?? false,
+    precioDelivery: null,
+    precioSalon: null,
     tipo: producto?.tipo ?? 'PLATO',
   });
   modal.value = true;
@@ -148,6 +152,8 @@ async function guardar() {
           nombre: form.nombre.trim(),
           permiteDevolucion: form.permiteDevolucion,
           permiteReposicion: form.permiteReposicion,
+          precioDelivery: form.precioDelivery ?? undefined,
+          precioSalon: form.precioSalon ?? undefined,
           tipo: form.tipo,
         }),
   );
@@ -328,9 +334,9 @@ onMounted(() => {
 <template>
   <Card title="Productos y menú">
     <template #extra>
-      <Button v-if="puedeEditar" type="primary" @click="abrir()"
-        >Nuevo producto</Button
-      >
+      <Button v-if="puedeEditar" type="primary" @click="abrir()">
+Nuevo producto
+</Button>
     </template>
 
     <Table
@@ -362,29 +368,30 @@ onMounted(() => {
             {{ formatearMonto(v.precioSalon) }} /
             {{ formatearMonto(v.precioDelivery) }}
           </div>
-          <span v-if="!record.variantes.length" class="text-gray-400"
-            >Sin variantes</span
-          >
+          <span v-if="!record.variantes.length" class="text-gray-400">Sin variantes</span>
         </template>
         <template v-else-if="column.key === 'estado'">
           <Space wrap>
-            <Tag :color="record.activo ? 'green' : 'default'">{{
+            <Tag :color="record.activo ? 'green' : 'default'">
+{{
               record.activo ? 'Activo' : 'Inactivo'
-            }}</Tag>
+            }}
+</Tag>
             <Tag v-if="record.agotado" color="red">Agotado</Tag>
           </Space>
         </template>
         <template v-else-if="column.key === 'acciones'">
           <Space wrap>
-            <Button size="small" @click="abrirVariantes(record as api.Producto)"
-              >Variantes y precios</Button
-            >
+            <Button size="small" @click="abrirVariantes(record as api.Producto)">
+Variantes y precios
+</Button>
             <Button
               v-if="puedeEditar"
               size="small"
               @click="abrir(record as api.Producto)"
-              >Editar</Button
-            >
+              >
+Editar
+</Button>
             <Switch
               v-if="puedeEditar"
               size="small"
@@ -426,9 +433,7 @@ onMounted(() => {
       @ok="guardar"
     >
       <Space direction="vertical" :size="12" style="width: 100%">
-        <label
-          >Nombre *<Input v-model:value="form.nombre" :maxlength="160"
-        /></label>
+        <label>Nombre *<Input v-model:value="form.nombre" :maxlength="160" /></label>
         <label>
           Tipo *
           <Select
@@ -453,8 +458,7 @@ onMounted(() => {
               v-for="c in categorias"
               :key="c.idCategoriaMenu"
               :value="c.idCategoriaMenu"
-              >{{ c.nombre }}</SelectOption
-            >
+              >{{ c.nombre }}</SelectOption>
           </Select>
         </label>
         <label>
@@ -469,19 +473,45 @@ onMounted(() => {
               v-for="u in unidades"
               :key="u.idUnidadMedida"
               :value="u.idUnidadMedida"
-              >{{ u.nombre }} ({{ u.simbolo }})</SelectOption
-            >
+              >{{ u.nombre }} ({{ u.simbolo }})</SelectOption>
           </Select>
         </label>
-        <label
-          >Descripción<Input v-model:value="form.descripcion" :maxlength="600"
-        /></label>
-        <Checkbox v-model:checked="form.permiteDevolucion"
-          >Permite devolución</Checkbox
-        >
-        <Checkbox v-model:checked="form.permiteReposicion"
-          >Permite reposición</Checkbox
-        >
+        <label>Descripción<Input v-model:value="form.descripcion" :maxlength="600" /></label>
+        <Checkbox v-model:checked="form.permiteDevolucion">
+Permite devolución
+</Checkbox>
+        <Checkbox v-model:checked="form.permiteReposicion">
+Permite reposición
+</Checkbox>
+        <template v-if="!editando && form.tipo !== 'INSUMO'">
+          <Space wrap>
+            <label>
+              Precio salón (Bs)
+              <InputNumber
+                :value="form.precioSalon ?? undefined"
+                :min="0"
+                @change="(v) => (form.precioSalon = aNumero(v))"
+                :precision="2"
+                style="width: 150px"
+              />
+            </label>
+            <label>
+              Precio delivery (Bs, opcional)
+              <InputNumber
+                :value="form.precioDelivery ?? undefined"
+                :min="0"
+                @change="(v) => (form.precioDelivery = aNumero(v))"
+                :precision="2"
+                :disabled="form.precioSalon === null"
+                style="width: 170px"
+              />
+            </label>
+          </Space>
+          <span>
+            Sin receta: el plato se vende con su precio pero no descuenta insumos.
+            Puede cargar la receta después en Recetas.
+          </span>
+        </template>
       </Space>
     </Modal>
 
@@ -499,9 +529,9 @@ onMounted(() => {
             :maxlength="100"
             style="width: 280px"
           />
-          <Button type="primary" @click="agregarVariante"
-            >Agregar variante</Button
-          >
+          <Button type="primary" @click="agregarVariante">
+Agregar variante
+</Button>
         </Space>
 
         <Card
@@ -556,9 +586,7 @@ onMounted(() => {
             </label>
           </Space>
         </Card>
-        <span v-if="!productoVariantes?.variantes?.length" class="text-gray-400"
-          >Este producto aún no tiene variantes.</span
-        >
+        <span v-if="!productoVariantes?.variantes?.length" class="text-gray-400">Este producto aún no tiene variantes.</span>
       </Space>
     </Drawer>
   </Card>

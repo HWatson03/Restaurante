@@ -20,7 +20,7 @@ Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio d
 - **Errores:** `application/problem+json` (RFC 9457) mediante `ResponseStatusException` y `ApiExceptionHandler`. Nunca exponer stack traces, SQL, nombres de tablas ni secretos.
 - **Escrituras confirmadas** (venta, pago, devolución, gasto, apertura/cierre, movimientos de inventario): exigen `Idempotency-Key`. Reutiliza el mecanismo existente; no crees uno paralelo.
 - **Secretos:** no commitear `.env` ni credenciales, no loggear contraseñas, JWT, `JWT_SECRET` ni datos de pago. Un cambio de configuración se refleja en `.env.example`.
-- **Git:** no hagas `commit`, `push`, `stash`, `reset --hard`, `checkout --` ni `clean` salvo que el usuario lo pida explícitamente.
+- **Git:** nada de `commit`, `push`, creación de ramas remotas ni PRs sin orden explícita del usuario en el mensaje en curso. Una autorización anterior no sirve para la siguiente. Tampoco `stash`, `reset --hard`, `checkout --` ni `clean`. Deja los cambios en el árbol de trabajo y reporta qué quedó modificado.
 
 ## 3. Líneas rojas de alcance
 
@@ -73,6 +73,8 @@ Scripts (`scripts/`):
 - `scripts/db/crear-base-pruebas.sh`: crea `restaurante_test` para no probar sobre datos de desarrollo.
 
 Acceso a la base para agentes: el servidor MCP `restaurante_db` (opencode) y `restaurante-db` (`.mcp.json`) usa `scripts/db/mcp-postgres.sh`. Las consultas son de lectura; las escrituras, la carga de CSV y la gestión de conexiones piden confirmación o están denegadas en `opencode.json`.
+
+**La estructura real del sistema está en la base de datos.** Antes de confiar en un documento sobre tablas, columnas, estados o restricciones, consúltala con el MCP: en Claude Code, perfil `restaurante-db (env)`, base `restaurante`, con `postgres_mcp_db_context` (objectType `tables`) o `information_schema`. Si la documentación contradice la base, gana la base y se corrige la documentación. Las tablas de caja son `sesiones_caja`, `movimientos_caja`, `custodias_efectivo`, `retiros_propietario`, `gastos` y `comprobantes_gasto`; las de venta son `ventas`, `pagos_venta` y `pedidos`.
 
 Frontend:
 

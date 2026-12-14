@@ -8,6 +8,7 @@ import {
   Card,
   Input,
   InputNumber,
+  message,
   Modal,
   Popconfirm,
   Select,
@@ -15,7 +16,6 @@ import {
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
@@ -126,9 +126,9 @@ onMounted(() => {
 <template>
   <Card title="Unidades de medida">
     <template #extra>
-      <Button v-if="puedeAdministrar" type="primary" @click="abrir()"
-        >Nueva unidad</Button
-      >
+      <Button v-if="puedeAdministrar" type="primary" @click="abrir()">
+Nueva unidad
+</Button>
     </template>
     <Table
       :columns="columnas"
@@ -145,15 +145,17 @@ onMounted(() => {
           }}
         </template>
         <template v-else-if="column.key === 'estado'">
-          <Tag :color="record.activa ? 'green' : 'default'">{{
+          <Tag :color="record.activa ? 'green' : 'default'">
+{{
             record.activa ? 'Activa' : 'Archivada'
-          }}</Tag>
+          }}
+</Tag>
         </template>
         <template v-else-if="column.key === 'acciones' && puedeAdministrar">
           <Space>
-            <Button size="small" @click="abrir(record as api.Unidad)"
-              >Editar</Button
-            >
+            <Button size="small" @click="abrir(record as api.Unidad)">
+Editar
+</Button>
             <Popconfirm
               title="¿Archivar esta unidad?"
               ok-text="Archivar"
@@ -176,12 +178,8 @@ onMounted(() => {
       @ok="guardar"
     >
       <Space direction="vertical" :size="12" style="width: 100%">
-        <label
-          >Nombre *<Input v-model:value="form.nombre" :maxlength="80"
-        /></label>
-        <label
-          >Símbolo *<Input v-model:value="form.simbolo" :maxlength="16"
-        /></label>
+        <label>Nombre *<Input v-model:value="form.nombre" :maxlength="80" /></label>
+        <label>Símbolo *<Input v-model:value="form.simbolo" :maxlength="16" /></label>
         <label>
           Tipo *
           <Select v-model:value="form.tipo" style="width: 100%">
@@ -190,8 +188,7 @@ onMounted(() => {
             }}</SelectOption>
           </Select>
         </label>
-        <label
-          >Escala (decimales)<InputNumber
+        <label>Escala (decimales)<InputNumber
             v-model:value="form.escala"
             :min="0"
             :max="6"

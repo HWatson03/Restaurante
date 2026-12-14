@@ -65,6 +65,8 @@ const catalogo: RouteRecordRaw = {
       'catalogos.consultar',
       'proveedores.administrar',
       'unidades.administrar',
+      'recetas.consultar',
+      'menu.editar',
     ],
     icon: 'lucide:book-open',
     order: 30,
@@ -116,6 +118,28 @@ const catalogo: RouteRecordRaw = {
       },
       name: 'CatalogoUnidades',
       path: 'unidades',
+    },
+    {
+      component: () =>
+        import('#/views/restaurante/catalogo/recetas/index.vue'),
+      meta: {
+        authority: ['recetas.consultar'],
+        icon: 'lucide:chef-hat',
+        title: 'Recetas',
+      },
+      name: 'CatalogoRecetas',
+      path: 'recetas',
+    },
+    {
+      component: () =>
+        import('#/views/restaurante/catalogo/importacion/index.vue'),
+      meta: {
+        authority: ['menu.editar'],
+        icon: 'lucide:file-spreadsheet',
+        title: 'Importar Excel',
+      },
+      name: 'CatalogoImportacion',
+      path: 'importacion',
     },
   ],
 };

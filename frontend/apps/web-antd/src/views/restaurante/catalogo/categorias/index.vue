@@ -7,12 +7,12 @@ import {
   Button,
   Card,
   Input,
+  message,
   Modal,
   Popconfirm,
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
@@ -108,9 +108,9 @@ onMounted(() => {
 <template>
   <Card title="Categorías del menú">
     <template #extra>
-      <Button v-if="puedeEditar" type="primary" @click="abrir()"
-        >Nueva categoría</Button
-      >
+      <Button v-if="puedeEditar" type="primary" @click="abrir()">
+Nueva categoría
+</Button>
     </template>
     <Table
       :columns="columnas"
@@ -122,15 +122,17 @@ onMounted(() => {
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'estado'">
-          <Tag :color="record.activa ? 'green' : 'default'">{{
+          <Tag :color="record.activa ? 'green' : 'default'">
+{{
             record.activa ? 'Activa' : 'Archivada'
-          }}</Tag>
+          }}
+</Tag>
         </template>
         <template v-else-if="column.key === 'acciones' && puedeEditar">
           <Space>
-            <Button size="small" @click="abrir(record as api.Categoria)"
-              >Editar</Button
-            >
+            <Button size="small" @click="abrir(record as api.Categoria)">
+Editar
+</Button>
             <Popconfirm
               title="¿Archivar esta categoría?"
               ok-text="Archivar"
@@ -153,12 +155,8 @@ onMounted(() => {
       @ok="guardar"
     >
       <Space direction="vertical" :size="12" style="width: 100%">
-        <label
-          >Nombre *<Input v-model:value="form.nombre" :maxlength="100"
-        /></label>
-        <label
-          >Descripción<Input v-model:value="form.descripcion" :maxlength="240"
-        /></label>
+        <label>Nombre *<Input v-model:value="form.nombre" :maxlength="100" /></label>
+        <label>Descripción<Input v-model:value="form.descripcion" :maxlength="240" /></label>
       </Space>
     </Modal>
   </Card>

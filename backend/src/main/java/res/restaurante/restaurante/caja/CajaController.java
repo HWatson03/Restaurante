@@ -24,6 +24,8 @@ public class CajaController {
     public Caja abrir(Authentication a,@PathVariable Long idSucursal,@Valid @RequestBody Abrir r){return caja.abrir(user(a),idSucursal,r.fondoInicial(),r.idResponsable(),r.idSesionOrigen());}
     @GetMapping("/sucursales/{idSucursal}/sesiones") public List<Caja> listar(Authentication a,@PathVariable Long idSucursal){return caja.listar(user(a),idSucursal);}
     @GetMapping("/sucursales/{idSucursal}/sesiones/{idSesion}") public Caja obtener(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion){return caja.obtener(user(a),idSucursal,idSesion);}
+    @GetMapping("/sucursales/{idSucursal}/turno") public Turno turno(Authentication a,@PathVariable Long idSucursal){return caja.turno(user(a),idSucursal);}
+    @GetMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/resumen") public Resumen resumen(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion){return caja.resumen(user(a),idSucursal,idSesion);}
     @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/cerrar") public Caja cerrar(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion,@Valid @RequestBody Cerrar r){return caja.cerrar(user(a),idSucursal,idSesion,r.efectivoContado(),r.motivo());}
     @PostMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/depositos") @ResponseStatus(HttpStatus.CREATED)
     public Movimiento depositar(Authentication a,@PathVariable Long idSucursal,@PathVariable Long idSesion,@RequestHeader("Idempotency-Key") String key,@Valid @RequestBody CajaDto.MovimientoRequest r){return caja.efectivo(user(a),idSucursal,idSesion,"DEPOSITO",r,key);}

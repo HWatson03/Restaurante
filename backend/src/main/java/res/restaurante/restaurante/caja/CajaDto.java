@@ -16,4 +16,9 @@ public final class CajaDto {
     public record Custodia(Long idCustodia,Long idSesionOrigen,BigDecimal montoPendiente,String estado){}
     public record EntregaCustodiaRequest(BigDecimal monto,String referencia){}
     public record Comprobante(Long idComprobante,String tipoContenido,long tamanoBytes,java.util.UUID claveAlmacenamiento){}
+    /** Situación de la sucursal para la cajera: caja abierta (si existe) y efectivo pendiente de una caja anterior. */
+    public record Turno(Caja sesionAbierta,Custodia custodiaPendiente){}
+    /** Desglose del efectivo esperado de una sesión, para contar sin adivinar. Las líneas suman el esperado (salvo custodia al cierre). */
+    public record Resumen(Long idSesion,String estado,BigDecimal fondoInicial,BigDecimal ventasEfectivo,BigDecimal devolucionesEfectivo,BigDecimal depositos,BigDecimal retiros,BigDecimal gastosEfectivo,BigDecimal retirosCustodia,BigDecimal efectivoEsperado,long cantidadVentas,List<PagoMetodo> ventasPorMetodo){}
+    public record PagoMetodo(String metodo,BigDecimal monto){}
 }

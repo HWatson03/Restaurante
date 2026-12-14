@@ -10,6 +10,7 @@ import {
   Descriptions,
   Drawer,
   Input,
+  message,
   Modal,
   Popconfirm,
   Select,
@@ -19,10 +20,10 @@ import {
   Table,
   Tag,
   Tooltip,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/acceso';
+import { useAuthStore } from '#/store/auth';
 import { useSesionStore } from '#/store/sesion';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
@@ -33,6 +34,17 @@ const puedeAdministrar = computed(() => sesion.tiene('usuarios.administrar'));
 const puedeSucursales = computed(() => sesion.tiene('sucursales.administrar'));
 const puedeExcepciones = computed(() => sesion.tiene('permisos.asignar'));
 const puedeRoles = computed(() => sesion.tiene('roles.administrar'));
+// Solo el jefe del sistema tiene este permiso; el servidor lo vuelve a exigir.
+const puedeSuplantar = computed(() => sesion.tiene('usuarios.suplantar'));
+const authStore = useAuthStore();
+
+async function entrarComoUsuario(usuario: api.UsuarioRespuesta) {
+  try {
+    await authStore.entrarComo(usuario.idUsuario, requerir(sesion.idSucursal));
+  } catch {
+    // El cliente HTTP ya muestra el motivo (por ejemplo, sin asignación en la sucursal).
+  }
+}
 
 /* ---------- Listado ---------- */
 
@@ -104,8 +116,8 @@ const roles = ref<api.RolRespuesta[]>([]);
 const formAlta = reactive({
   ci: '',
   email: '',
-  idRol: undefined as undefined | number,
-  idSucursal: undefined as undefined | number,
+  idRol: undefined as number | undefined,
+  idSucursal: undefined as number | undefined,
   materno: '',
   nombres: '',
   nombreUsuario: '',
@@ -221,8 +233,8 @@ const drawerSucursales = ref(false);
 const usuarioSel = ref<api.UsuarioRespuesta | null>(null);
 const asignaciones = ref<api.AsignacionSucursal[]>([]);
 const nuevaAsignacion = reactive({
-  idRol: undefined as undefined | number,
-  idSucursal: undefined as undefined | number,
+  idRol: undefined as number | undefined,
+  idSucursal: undefined as number | undefined,
 });
 
 const sucursalDetalle = ref<null | number>(null);
@@ -409,6 +421,19 @@ onMounted(() => {
               >
                 Sucursales y permisos
               </Button>
+              <Popconfirm
+                v-if="
+                  puedeSuplantar &&
+                  record.activo &&
+                  record.idUsuario !== sesion.identidad?.idUsuario
+                "
+                :title="`¿Entrar como ${record.nombreUsuario} sin contraseña? Quedará registrado.`"
+                ok-text="Entrar"
+                cancel-text="Cancelar"
+                @confirm="entrarComoUsuario(record as api.UsuarioRespuesta)"
+              >
+                <Button size="small" danger>Entrar como</Button>
+              </Popconfirm>
               <template v-if="puedeAdministrar">
                 <Button
                   size="small"
@@ -459,31 +484,22 @@ onMounted(() => {
         message="Se crea una persona nueva. El usuario deberá cambiar la contraseña temporal en su primer ingreso."
       />
       <div class="grid grid-cols-2 gap-3">
-        <label
-          >Usuario *<Input
+        <label>Usuario *<Input
             v-model:value="formAlta.nombreUsuario"
             :maxlength="80"
         /></label>
         <label>CI *<Input v-model:value="formAlta.ci" :maxlength="30" /></label>
-        <label
-          >Nombres *<Input v-model:value="formAlta.nombres" :maxlength="120"
-        /></label>
-        <label
-          >Apellido paterno<Input
+        <label>Nombres *<Input v-model:value="formAlta.nombres" :maxlength="120" /></label>
+        <label>Apellido paterno<Input
             v-model:value="formAlta.paterno"
             :maxlength="80"
         /></label>
-        <label
-          >Apellido materno<Input
+        <label>Apellido materno<Input
             v-model:value="formAlta.materno"
             :maxlength="80"
         /></label>
-        <label
-          >Teléfono<Input v-model:value="formAlta.telefono" :maxlength="40"
-        /></label>
-        <label
-          >Correo<Input v-model:value="formAlta.email" :maxlength="160"
-        /></label>
+        <label>Teléfono<Input v-model:value="formAlta.telefono" :maxlength="40" /></label>
+        <label>Correo<Input v-model:value="formAlta.email" :maxlength="160" /></label>
         <label>
           Contraseña temporal *
           <Input.Password
@@ -584,9 +600,9 @@ onMounted(() => {
             </template>
             <template v-else-if="column.key === 'acciones'">
               <Space wrap>
-                <Button size="small" @click="verPermisos(record.idSucursal)"
-                  >Permisos</Button
-                >
+                <Button size="small" @click="verPermisos(record.idSucursal)">
+Permisos
+</Button>
                 <Button
                   v-if="puedeSucursales && !record.operativa"
                   size="small"

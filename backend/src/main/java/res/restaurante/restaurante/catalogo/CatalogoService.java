@@ -24,6 +24,7 @@ import static res.restaurante.restaurante.catalogo.CatalogoDto.*;
 @Service
 public class CatalogoService {
     private static final Set<String> TIPOS_PRODUCTO = Set.of("PLATO", "INSUMO", "PRODUCTO", "EXTRA", "COMBO");
+    private static final String VARIANTE_UNICA = "Regular";
     private static final Set<String> TIPOS_UNIDAD = Set.of("UNIDAD", "MASA", "VOLUMEN", "OTRO");
     private static final Set<String> CANALES_PRECIO = Set.of("SALON", "DELIVERY");
 
@@ -180,6 +181,31 @@ public class CatalogoService {
         var saved = productos.save(new ProductoCatalogo(branch, request.idCategoriaMenu(), request.idUnidadBase(), nombre,
                 opcional(request.descripcion(), 600), tipo, request.permiteDevolucion(), request.permiteReposicion()));
         return productoDto(saved);
+    }
+
+    /**
+     * Alta de un producto de menú con su precio en una sola operación atómica. Crea la variante única
+     * "Regular" (la venta necesita una variante para tomar el precio), fija el precio de salón y, si se
+     * indica, el de delivery. Sin receta: el plato se vende sin descontar insumos, como ya indica la
+     * pantalla de recetas. Si no se indica precio, se comporta como {@link #crearProducto}.
+     */
+    @Transactional
+    public Producto crearProductoConPrecios(JwtUser actor, ProductoSolicitud request,
+            BigDecimal precioSalon, BigDecimal precioDelivery) {
+        if (precioSalon == null) {
+            if (precioDelivery != null) solicitudInvalida("Indique el precio de salón antes del precio de delivery");
+            return crearProducto(actor, request);
+        }
+        String tipo = request.tipo() == null ? "" : request.tipo().trim().toUpperCase();
+        if ("INSUMO".equals(tipo)) solicitudInvalida("Los insumos no se venden; no reciben precio de menú");
+        Producto producto = crearProducto(actor, request);
+        Long branch = request.idSucursal();
+        Variante variante = crearVariante(actor, branch, producto.idProducto(), new VarianteSolicitud(VARIANTE_UNICA));
+        cambiarPrecio(actor, branch, producto.idProducto(), variante.idVarianteProducto(), new PrecioSolicitud("SALON", precioSalon));
+        if (precioDelivery != null) {
+            cambiarPrecio(actor, branch, producto.idProducto(), variante.idVarianteProducto(), new PrecioSolicitud("DELIVERY", precioDelivery));
+        }
+        return producto(actor, branch, producto.idProducto());
     }
 
     public void validarProductoImportacion(Long branch,String type,String name) {

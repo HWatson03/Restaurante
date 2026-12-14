@@ -48,6 +48,14 @@ public class AuthController {
         autenticacion.cerrarSesion(principal(authentication));
     }
 
+    /** Entrar como otro usuario sin contraseña. Solo el jefe del sistema; la sesión queda registrada. */
+    @PostMapping("/suplantacion")
+    public AutenticacionService.TokenRespuesta suplantar(Authentication authentication, @Valid @RequestBody SuplantacionRequest request) {
+        return autenticacion.suplantar(principal(authentication), request.idUsuario(), request.idSucursal());
+    }
+
+    public record SuplantacionRequest(@NotNull Long idUsuario, @NotNull Long idSucursal) {}
+
     @PostMapping("/password")
     public void cambiarPassword(Authentication authentication, @Valid @RequestBody CambiarPasswordRequest request) {
         autenticacion.cambiarPassword(principal(authentication), request.passwordActual(), request.passwordNueva());

@@ -2,6 +2,7 @@ package res.restaurante.restaurante.catalogo;
 
 import java.util.List;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -105,8 +106,9 @@ public class CatalogoController {
     @PostMapping("/productos")
     @ResponseStatus(HttpStatus.CREATED)
     public Producto crearProducto(Authentication auth, @Valid @RequestBody ProductoSolicitud request) {
-        return catalogo.crearProducto(principal(auth), new CatalogoDto.ProductoSolicitud(request.idSucursal(), request.idCategoriaMenu(),
-                request.idUnidadBase(), request.nombre(), request.descripcion(), request.tipo(), request.permiteDevolucion(), request.permiteReposicion()));
+        return catalogo.crearProductoConPrecios(principal(auth), new CatalogoDto.ProductoSolicitud(request.idSucursal(), request.idCategoriaMenu(),
+                request.idUnidadBase(), request.nombre(), request.descripcion(), request.tipo(), request.permiteDevolucion(), request.permiteReposicion()),
+                request.precioSalon(), request.precioDelivery());
     }
     @GetMapping("/productos/{idProducto}")
     public Producto producto(Authentication auth, @RequestParam Long idSucursal, @PathVariable Long idProducto) {
@@ -246,7 +248,9 @@ public class CatalogoController {
             @NotBlank String tipo, @Min(0) @Max(6) int escala) { }
     public record ProductoSolicitud(@NotNull @Positive Long idSucursal, Long idCategoriaMenu, Long idUnidadBase,
             @NotBlank @Size(max=160) String nombre, @Size(max=600) String descripcion, @NotBlank String tipo,
-            boolean permiteDevolucion, boolean permiteReposicion) { }
+            boolean permiteDevolucion, boolean permiteReposicion,
+            @DecimalMin("0.00") @Digits(integer=10, fraction=2) java.math.BigDecimal precioSalon,
+            @DecimalMin("0.00") @Digits(integer=10, fraction=2) java.math.BigDecimal precioDelivery) { }
     public record ProductoEdicion(Long idCategoriaMenu, Long idUnidadBase, @NotBlank @Size(max=160) String nombre,
             @Size(max=600) String descripcion, boolean permiteDevolucion, boolean permiteReposicion) { }
     public record VarianteSolicitud(@NotBlank @Size(max=100) String nombre) { }
