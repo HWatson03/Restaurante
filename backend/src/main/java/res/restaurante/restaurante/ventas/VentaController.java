@@ -17,7 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
+import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
 import static res.restaurante.restaurante.ventas.VentaDto.*;
 
@@ -82,7 +82,7 @@ public class VentaController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename("venta-"+sale.numeroOrden()+".txt").build().toString()).body(bytes);
     }
 
-    private JwtUser user(Authentication auth){if(auth==null||!(auth.getPrincipal() instanceof JwtUser u))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);return u;}
+    private JwtUser user(Authentication auth){return CurrentUser.requerir(auth);}
     public record LineaBody(@NotNull @Positive Long idProducto,@NotNull @Positive Long idVarianteProducto,
                             @NotNull @DecimalMin("0.000001") BigDecimal cantidad){}
     public record PedidoBody(@NotBlank String canal,@NotEmpty @Size(max=100) List<@Valid LineaBody> lineas){}

@@ -18,9 +18,31 @@ import { useAccessStore } from '@vben/stores';
 
 import { message } from 'ant-design-vue';
 
+import {
+  esCaidaDelServidor,
+  marcarCaido,
+  MENSAJE_ESCRITURA_NO_CONFIRMADA,
+} from '#/utils/disponibilidad';
 import { describirError } from '#/utils/errores';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+export const RESTAURANTE_API_URL = apiURL;
+
+/**
+ * Comprueba si el backend responde. Usa `fetch` directo (no el cliente) para que
+ * su propio fallo no vuelva a marcar la caída en bucle. Endpoint público y sin base de datos.
+ */
+export async function verificarServicio(): Promise<boolean> {
+  try {
+    const respuesta = await fetch(`${apiURL}/v1/openapi`, {
+      cache: 'no-store',
+      method: 'HEAD',
+    });
+    return respuesta.ok;
+  } catch {
+    return false;
+  }
+}
 
 /** Rutas que no deben disparar el cierre de sesión ante un 401. */
 const RUTAS_SIN_SESION = ['/v1/auth/login', '/v1/auth/initial-admin'];
@@ -58,6 +80,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   });
 
   client.addResponseInterceptor({
+    fulfilled: (response) => response.data,
     rejected: async (error: any) => {
       const status: number | undefined = error?.response?.status;
       const url: string = error?.config?.url ?? '';
@@ -66,6 +89,13 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       );
       if (status === 401 && !esRutaSinSesion) {
         await cerrarSesionExpirada();
+      }
+      if (esCaidaDelServidor(error)) {
+        // El aviso global explica la caída; aquí solo se avisa si una escritura pudo quedar sin confirmar.
+        marcarCaido();
+        const metodo = String(error?.config?.method ?? 'get').toLowerCase();
+        if (metodo !== 'get') message.warning(MENSAJE_ESCRITURA_NO_CONFIRMADA);
+        throw error;
       }
       const { titulo, mensaje } = describirError(error);
       message.error(`${titulo}: ${mensaje}`);

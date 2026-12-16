@@ -81,6 +81,8 @@ export interface ProductoSolicitud {
   nombre: string;
   permiteDevolucion: boolean;
   permiteReposicion: boolean;
+  precioDelivery?: number;
+  precioSalon?: number;
   tipo: TipoProducto;
 }
 

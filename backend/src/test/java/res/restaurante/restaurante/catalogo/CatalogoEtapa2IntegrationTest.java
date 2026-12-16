@@ -77,6 +77,45 @@ class CatalogoEtapa2IntegrationTest {
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
     }
 
+    @Test
+    @Transactional
+    void platoSinRecetaSeCreaConPrecioDeSalonYDeliveryEnUnaOperacion() {
+        Fixture f = fixture();
+        String nombre = "Plato sin receta " + UUID.randomUUID();
+        CatalogoDto.Producto creado = catalogo.crearProductoConPrecios(f.actor(),
+                new CatalogoDto.ProductoSolicitud(f.branchId(), null, null, nombre, null, "PLATO", false, false),
+                new BigDecimal("18.00"), new BigDecimal("22.50"));
+
+        assertEquals(1, creado.variantes().size());
+        CatalogoDto.Variante variante = creado.variantes().get(0);
+        assertEquals(0, new BigDecimal("18.00").compareTo(variante.precioSalon()));
+        assertEquals(0, new BigDecimal("22.50").compareTo(variante.precioDelivery()));
+        assertTrue(recetas.historial(f.actor(), f.branchId(), creado.idProducto(), variante.idVarianteProducto()).isEmpty());
+    }
+
+    @Test
+    @Transactional
+    void platoSinRecetaSinPrecioSeCreaComoAntesYDeliveryRequiereSalon() {
+        Fixture f = fixture();
+        CatalogoDto.Producto sinPrecio = catalogo.crearProductoConPrecios(f.actor(),
+                new CatalogoDto.ProductoSolicitud(f.branchId(), null, null, "Plato sin precio " + UUID.randomUUID(), null, "PLATO", false, false),
+                null, null);
+        assertTrue(sinPrecio.variantes().isEmpty());
+
+        assertThrows(ResponseStatusException.class, () -> catalogo.crearProductoConPrecios(f.actor(),
+                new CatalogoDto.ProductoSolicitud(f.branchId(), null, null, "Plato solo delivery " + UUID.randomUUID(), null, "PLATO", false, false),
+                null, new BigDecimal("10.00")));
+    }
+
+    @Test
+    @Transactional
+    void insumoNoRecibePrecioDeMenu() {
+        Fixture f = fixture();
+        assertThrows(ResponseStatusException.class, () -> catalogo.crearProductoConPrecios(f.actor(),
+                new CatalogoDto.ProductoSolicitud(f.branchId(), null, null, "Insumo " + UUID.randomUUID(), null, "INSUMO", false, false),
+                new BigDecimal("5.00"), null));
+    }
+
     private Fixture fixture() {
         String suffix = UUID.randomUUID().toString();
         Long personaId = jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",

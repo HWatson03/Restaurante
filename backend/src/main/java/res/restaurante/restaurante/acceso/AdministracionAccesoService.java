@@ -26,6 +26,20 @@ import res.restaurante.restaurante.config.security.JwtUser;
 
 @Service
 public class AdministracionAccesoService {
+    /** Reglas del jefe del sistema: el rol y su asignación son irrevocables (también lo impone la migración V13). */
+    private void exigirRolNoJefe(Long idRol) {
+        if (datosAcceso.esRolJefe(idRol))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El rol jefe del sistema es irrevocable y no se asigna ni se modifica");
+    }
+    private void exigirNoJefe(Long idUsuario) {
+        if (datosAcceso.esJefeSistema(idUsuario))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta del jefe del sistema no se puede modificar");
+    }
+    private static void exigirSinPermisoSuplantar(Set<String> codigos) {
+        if (codigos.contains("usuarios.suplantar"))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El permiso usuarios.suplantar es exclusivo del jefe del sistema");
+    }
+
     private static final Set<String> PERMISOS_ADMINISTRACION_GLOBAL = Set.of(
             "usuarios.consultar", "usuarios.administrar", "roles.administrar",
             "permisos.asignar", "sucursales.administrar");
@@ -61,6 +75,7 @@ public class AdministracionAccesoService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal inexistente o inactiva"));
         validarLongitudBCrypt(passwordTemporal);
         Rol rol = roles.findById(idRol).filter(Rol::isActivo).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        exigirRolNoJefe(rol.getIdRol());
         exigirGlobalParaAsignarAdministrador(actor, rol.getIdRol());
         if ((idPersona == null) == (datosPersona == null))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -81,6 +96,7 @@ public class AdministracionAccesoService {
     @Transactional
     public Rol crearRol(JwtUser actor, String nombre, String descripcion, Set<String> codigos) {
         exigir(actor, "roles.administrar");
+        exigirSinPermisoSuplantar(codigos);
         Set<String> catalogo = acceso.catalogoPermisos();
         if (!catalogo.containsAll(codigos))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rol contiene permisos desconocidos");
@@ -93,6 +109,8 @@ public class AdministracionAccesoService {
     @Transactional
     public void reemplazarPermisosRol(JwtUser actor, Long idRol, Set<String> codigos) {
         exigir(actor, "roles.administrar");
+        exigirRolNoJefe(idRol);
+        exigirSinPermisoSuplantar(codigos);
         Rol rol = roles.findById(idRol).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!acceso.catalogoPermisos().containsAll(codigos))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Permiso desconocido");
@@ -222,6 +240,7 @@ public class AdministracionAccesoService {
     @Transactional
     public void editarRol(JwtUser actor, Long idRol, String nombre, String descripcion) {
         exigir(actor, "roles.administrar");
+        exigirRolNoJefe(idRol);
         Rol rol = roles.findById(idRol).filter(Rol::isActivo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         String nombreAnterior = rol.getNombre();
@@ -237,6 +256,7 @@ public class AdministracionAccesoService {
     @Transactional
     public void desactivarRol(JwtUser actor, Long idRol) {
         exigir(actor, "roles.administrar");
+        exigirRolNoJefe(idRol);
         datosAcceso.bloquearCambiosAdministradores();
         Rol rol = roles.findById(idRol).filter(Rol::isActivo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -251,6 +271,7 @@ public class AdministracionAccesoService {
 
     @Transactional
     public void cambiarEstadoUsuario(JwtUser actor, Long idUsuario, boolean activo) {
+        if (!activo) exigirNoJefe(idUsuario);
         Usuario usuario = usuarios.findById(idUsuario).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (datosAcceso.esAdministradorEfectivo(idUsuario) && !administradorGlobal(actor))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un administrador global puede activar o desactivar administradores");
@@ -282,6 +303,7 @@ public class AdministracionAccesoService {
 
     @Transactional
     public void agregarSucursal(JwtUser actor, Long idUsuario, Long idSucursal, Long idRol) {
+        exigirRolNoJefe(idRol);
         exigirEnSucursal(actor, idSucursal, "sucursales.administrar");
         exigirGlobalSiUsuarioAdministrador(actor, idUsuario);
         usuarios.findById(idUsuario).filter(Usuario::isActivo).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -298,6 +320,8 @@ public class AdministracionAccesoService {
 
     @Transactional
     public void cambiarRolSucursal(JwtUser actor, Long idUsuario, Long idSucursal, Long idRol) {
+        exigirNoJefe(idUsuario);
+        exigirRolNoJefe(idRol);
         exigirEnSucursal(actor, idSucursal, "usuarios.administrar");
         exigirGlobalSiUsuarioAdministrador(actor, idUsuario);
         datosAcceso.bloquearCambiosAdministradores();
@@ -320,6 +344,7 @@ public class AdministracionAccesoService {
 
     @Transactional
     public void quitarSucursal(JwtUser actor, Long idUsuario, Long idSucursal) {
+        exigirNoJefe(idUsuario);
         exigirEnSucursal(actor, idSucursal, "sucursales.administrar");
         exigirGlobalSiUsuarioAdministrador(actor, idUsuario);
         datosAcceso.bloquearCambiosAdministradores();

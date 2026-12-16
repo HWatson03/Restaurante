@@ -7,12 +7,12 @@ import {
   Button,
   Card,
   Input,
+  message,
   Modal,
   Popconfirm,
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
@@ -109,9 +109,9 @@ onMounted(() => {
 <template>
   <Card title="Proveedores">
     <template #extra>
-      <Button v-if="puedeAdministrar" type="primary" @click="abrir()"
-        >Nuevo proveedor</Button
-      >
+      <Button v-if="puedeAdministrar" type="primary" @click="abrir()">
+Nuevo proveedor
+</Button>
     </template>
     <Table
       :columns="columnas"
@@ -123,15 +123,17 @@ onMounted(() => {
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'estado'">
-          <Tag :color="record.activo ? 'green' : 'default'">{{
+          <Tag :color="record.activo ? 'green' : 'default'">
+{{
             record.activo ? 'Activo' : 'Archivado'
-          }}</Tag>
+          }}
+</Tag>
         </template>
         <template v-else-if="column.key === 'acciones' && puedeAdministrar">
           <Space>
-            <Button size="small" @click="abrir(record as api.Proveedor)"
-              >Editar</Button
-            >
+            <Button size="small" @click="abrir(record as api.Proveedor)">
+Editar
+</Button>
             <Popconfirm
               title="¿Archivar este proveedor?"
               ok-text="Archivar"
@@ -154,18 +156,10 @@ onMounted(() => {
       @ok="guardar"
     >
       <Space direction="vertical" :size="12" style="width: 100%">
-        <label
-          >Nombre *<Input v-model:value="form.nombre" :maxlength="140"
-        /></label>
-        <label
-          >Contacto<Input v-model:value="form.contacto" :maxlength="160"
-        /></label>
-        <label
-          >Teléfono<Input v-model:value="form.telefono" :maxlength="40"
-        /></label>
-        <label
-          >Notas<Input v-model:value="form.notas" :maxlength="500"
-        /></label>
+        <label>Nombre *<Input v-model:value="form.nombre" :maxlength="140" /></label>
+        <label>Contacto<Input v-model:value="form.contacto" :maxlength="160" /></label>
+        <label>Teléfono<Input v-model:value="form.telefono" :maxlength="40" /></label>
+        <label>Notas<Input v-model:value="form.notas" :maxlength="500" /></label>
       </Space>
     </Modal>
   </Card>

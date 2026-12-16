@@ -42,7 +42,13 @@ public class JwtService {
 
     public String createAccessToken(Long userId, String subject, String role, UUID sessionId,
                                     Long branchId, long securityVersion) {
-        return createToken(userId, subject, role, "access", accessExpirationMs, sessionId, branchId, securityVersion);
+        return createAccessToken(userId, subject, role, sessionId, branchId, securityVersion, null);
+    }
+
+    /** Token de acceso; {@code actorId} no nulo marca una suplantación (claim {@code act}). */
+    public String createAccessToken(Long userId, String subject, String role, UUID sessionId,
+                                    Long branchId, long securityVersion, Long actorId) {
+        return createToken(userId, subject, role, "access", accessExpirationMs, sessionId, branchId, securityVersion, actorId);
     }
 
     public String createRefreshToken(Long userId, String subject, String role) {
@@ -50,12 +56,17 @@ public class JwtService {
     }
 
     public String createRefreshToken(Long userId, String subject, String role, UUID sessionId) {
-        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, null, 0L);
+        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, null, 0L, null);
     }
 
     public String createRefreshToken(Long userId, String subject, String role, UUID sessionId,
                                      Long branchId, long securityVersion) {
-        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, branchId, securityVersion);
+        return createRefreshToken(userId, subject, role, sessionId, branchId, securityVersion, null);
+    }
+
+    public String createRefreshToken(Long userId, String subject, String role, UUID sessionId,
+                                     Long branchId, long securityVersion, Long actorId) {
+        return createToken(userId, subject, role, "refresh", refreshExpirationMs, sessionId, branchId, securityVersion, actorId);
     }
 
     public JwtUser parseRefreshToken(String token) {
@@ -66,16 +77,18 @@ public class JwtService {
     public long refreshExpirationMs() { return refreshExpirationMs; }
 
     private String createToken(Long userId, String subject, String role, String type, long lifetimeMs,
-                               UUID sessionId, Long branchId, long securityVersion) {
+                               UUID sessionId, Long branchId, long securityVersion, Long actorId) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(subject)
                 .claim("uid", userId)
                 .claim("role", role)
                 .claim("sid", sessionId.toString())
                 .claim("bid", branchId)
                 .claim("sv", securityVersion)
-                .claim("type", type)
+                .claim("type", type);
+        if (actorId != null) builder.claim("act", actorId);
+        return builder
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(lifetimeMs)))
                 .signWith(key)
@@ -102,6 +115,7 @@ public class JwtService {
         catch (IllegalArgumentException ex) { throw new JwtException("Sesión inválida", ex); }
         Object rawBranchId = claims.get("bid");
         Long branchId = rawBranchId instanceof Number number ? number.longValue() : null;
-        return new JwtUser(userId, claims.getSubject(), role, sessionId.toString(), branchId, rawVersion.longValue());
+        Long actorId = claims.get("act") instanceof Number number ? number.longValue() : null;
+        return new JwtUser(userId, claims.getSubject(), role, sessionId.toString(), branchId, rawVersion.longValue(), actorId);
     }
 }

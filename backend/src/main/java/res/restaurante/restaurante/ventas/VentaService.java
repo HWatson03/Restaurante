@@ -448,7 +448,7 @@ public class VentaService {
     }
     private String canonicalLines(List<LineaSolicitud> lines){if(lines==null)return "";return lines.stream().map(l->l==null?"null":String.valueOf(l.idProducto())+":"+l.idVarianteProducto()+":"+(l.cantidad()==null?"null":l.cantidad().stripTrailingZeros().toPlainString())).reduce((a,b)->a+";"+b).orElse("");}
     private String canal(String value){String channel=value==null?"":value.trim().toUpperCase();if(!Set.of("SALON","DELIVERY").contains(channel))invalido("Canal debe ser SALON o DELIVERY");return channel;}
-    private String clave(String value){if(value==null||value.isBlank()||value.trim().length()>100)invalido("Idempotency-Key inválida");return value.trim();}
+    private String clave(String value){if(value==null||value.isBlank()||value.trim().length()>res.restaurante.restaurante.config.api.IdempotenciaApi.MAX_LONGITUD)invalido("Idempotency-Key inválida");return value.trim();}
     private String textoOpcional(String value,int max){if(value==null||value.isBlank())return null;if(value.trim().length()>max)invalido("Referencia demasiado larga");return value.trim();}
     private String huella(String value){try{byte[] hash=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));return java.util.HexFormat.of().formatHex(hash);}catch(Exception e){throw new IllegalStateException(e);}}
     private void prohibido(){throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Permiso insuficiente");}

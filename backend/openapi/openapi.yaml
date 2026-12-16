@@ -6,6 +6,37 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /restaurante/logo:
+    get:
+      summary: Obtener el logo público configurado del restaurante
+      responses:
+        '200': { description: Imagen PNG o JPEG, content: { image/png: { schema: { type: string, format: binary } }, image/jpeg: { schema: { type: string, format: binary } } } }
+        '404': { description: No hay logo configurado, application/problem+json }
+    put:
+      summary: Subir o reemplazar el logo del restaurante
+      security: [{ bearerAuth: [] }]
+      description: Requiere el permiso restaurante.logo.administrar.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary, description: PNG o JPEG de hasta 2 MiB } } }
+      responses:
+        '204': { description: Logo guardado }
+        '400': { description: Imagen inválida, application/problem+json }
+        '403': { description: Permiso insuficiente, application/problem+json }
+        '409': { description: Clave idempotente reutilizada con contenido distinto, application/problem+json }
+    delete:
+      summary: Quitar el logo personalizado
+      security: [{ bearerAuth: [] }]
+      description: Requiere el permiso restaurante.logo.administrar.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '204': { description: Logo quitado }
+        '403': { description: Permiso insuficiente, application/problem+json }
   /reportes/ventas:
     get:
       summary: Consultar ventas brutas, devoluciones, netas y cobros por jornada
@@ -129,6 +160,26 @@ paths:
       summary: Descargar plantilla Excel para menú, variantes, recetas y stock inicial
       security: [{ bearerAuth: [] }]
       responses: { '200': { description: Plantilla XLSX con hojas y encabezados requeridos } }
+  /caja/sucursales/{idSucursal}/turno:
+    get:
+      summary: Situación de la sucursal para la cajera (solo lectura)
+      description: Devuelve la caja abierta de la sucursal (o null) y la custodia pendiente de una caja anterior (o null). Si hay custodia pendiente, la apertura debe enviar su idSesionOrigen.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Turno actual de la sucursal }
+  /caja/sucursales/{idSucursal}/sesiones/{idSesion}/resumen:
+    get:
+      summary: Desglose del efectivo esperado de una sesión (solo lectura)
+      description: Fondo inicial, ventas y devoluciones en efectivo, depósitos, retiros, gastos en efectivo, efectivo esperado y cobros por método. Sirve para contar antes de cerrar.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idSesion, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Resumen de la sesión }
+        '404': { description: Sesión inexistente en la sucursal }
   /caja/sucursales/{idSucursal}/sesiones:
     get:
       summary: Consultar sesiones de caja de una sucursal
@@ -342,6 +393,21 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         '200': { description: Sesión revocada }
+  /auth/suplantacion:
+    post:
+      summary: Entrar como otro usuario sin contraseña (solo jefe del sistema)
+      description: Emite tokens para el usuario destino con el claim act = jefe. Sin límite de duración absoluta; la sesión se cierra con /auth/logout. Se registra el evento SUPLANTACION_INICIADA.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [idUsuario, idSucursal], properties: { idUsuario: { type: integer, format: int64 }, idSucursal: { type: integer, format: int64 } } }
+      responses:
+        '200': { description: Tokens de la sesión suplantada }
+        '400': { description: Intentó entrar con su propia cuenta }
+        '403': { description: Solo el jefe del sistema, o ya está en una suplantación }
+        '404': { description: Usuario inactivo o sin asignación activa en la sucursal }
   /auth/password:
     post:
       summary: Cambiar la contraseña actual
@@ -1179,6 +1245,8 @@ components:
         tipo: { type: string, enum: [PLATO, INSUMO, PRODUCTO, EXTRA, COMBO] }
         permiteDevolucion: { type: boolean }
         permiteReposicion: { type: boolean }
+        precioSalon: { type: number, minimum: 0, multipleOf: 0.01, nullable: true, description: 'Opcional. Si se indica, crea la variante "Regular" con este precio de salón en la misma operación; un plato sin receta se vende sin descontar insumos.' }
+        precioDelivery: { type: number, minimum: 0, multipleOf: 0.01, nullable: true, description: 'Opcional. Requiere precioSalon.' }
     VarianteSolicitud:
       type: object
       required: [nombre]
@@ -1229,32 +1297,38 @@ components:
       type: object
       required: [ci, nombres]
       properties:
-        ci: { type: string, maxLength: 30 }
-        nombres: { type: string, maxLength: 160 }
-        paterno: { type: string, maxLength: 80, nullable: true }
-        materno: { type: string, maxLength: 80, nullable: true }
-        email: { type: string, format: email, maxLength: 160, nullable: true }
-        telefono: { type: string, maxLength: 40, nullable: true }
+        ci: { type: string, maxLength: 30, pattern: '^[0-9]+(-[0-9]+)*$' }
+        nombres: { type: string, maxLength: 120, pattern: '^\p{L}+( \p{L}+)*$' }
+        paterno: { type: string, maxLength: 80, nullable: true, description: 'Opcional individualmente; al menos paterno o materno debe tener valor.' }
+        materno: { type: string, maxLength: 80, nullable: true, description: 'Opcional individualmente; al menos paterno o materno debe tener valor.' }
+        email: { type: string, maxLength: 160, pattern: '^(|.+@[Gg][Mm][Aa][Ii][Ll][.]com)$', nullable: true, description: 'Opcional; se recorta y convierte a minúsculas antes de validar, por lo que se acepta cualquier combinación de mayúsculas.' }
+        telefono: { type: string, maxLength: 40, pattern: '^([0-9]{8,40})?$', nullable: true, description: 'Opcional; vacío o entre 8 y 40 dígitos.' }
         direccion: { type: string, maxLength: 300, nullable: true }
-        fecNacimiento: { type: string, format: date, nullable: true }
+        fecNacimiento: { type: string, format: date, nullable: true, description: 'Opcional; entre hoy y hoy menos 90 años, inclusive.' }
         tipoSexo: { type: string, maxLength: 30, nullable: true }
     ApiError:
       type: object
-      required: [timestamp, status, code, message, path, fieldErrors]
+      required: [timestamp, status, title, detail]
       properties:
+        type:
+          type: string
+          format: uri
+          description: Tipo de problema RFC 9457.
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
         timestamp:
           type: string
           format: date-time
-        status:
-          type: integer
-        code:
-          type: string
-        message:
-          type: string
-        path:
-          type: string
         fieldErrors:
           type: object
+          description: Presente en errores de validación; las claves son nombres de campo.
           additionalProperties:
             type: string
     PaginaRespuesta:

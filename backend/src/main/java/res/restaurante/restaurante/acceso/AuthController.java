@@ -4,14 +4,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
 
 @RestController
@@ -48,15 +47,21 @@ public class AuthController {
         autenticacion.cerrarSesion(principal(authentication));
     }
 
+    /** Entrar como otro usuario sin contraseña. Solo el jefe del sistema; la sesión queda registrada. */
+    @PostMapping("/suplantacion")
+    public AutenticacionService.TokenRespuesta suplantar(Authentication authentication, @Valid @RequestBody SuplantacionRequest request) {
+        return autenticacion.suplantar(principal(authentication), request.idUsuario(), request.idSucursal());
+    }
+
+    public record SuplantacionRequest(@NotNull Long idUsuario, @NotNull Long idSucursal) {}
+
     @PostMapping("/password")
     public void cambiarPassword(Authentication authentication, @Valid @RequestBody CambiarPasswordRequest request) {
         autenticacion.cambiarPassword(principal(authentication), request.passwordActual(), request.passwordNueva());
     }
 
     private static JwtUser principal(Authentication authentication) {
-        if (authentication == null || !(authentication.getPrincipal() instanceof JwtUser user))
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return user;
+        return CurrentUser.requerir(authentication);
     }
 
     public record AdminInicialRequest(@NotBlank @Size(max = 80) String nombreUsuario,

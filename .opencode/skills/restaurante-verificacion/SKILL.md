@@ -7,7 +7,11 @@ description: Elegir y ejecutar las verificaciones adecuadas (compilación, prueb
 
 Ninguna tarea está terminada sin verificación. Lo que no se pudo verificar se dice explícitamente, nunca se presenta como “funciona”.
 
+**Regla del usuario (vale para todos los agentes, ver `AGENTS.md` §6):** el usuario ejecuta a mano el typecheck, la compilación, el build y el arranque de backend y frontend. El agente **no** ejecuta `typecheck`, `vue-tsc`, `compile`, `build:antd`, `dev:antd`, `spring-boot:run` ni `scripts/verificar.sh`, y no deja servidores en segundo plano. Lo que el agente sí verifica: pruebas unitarias acotadas (`vitest run <archivo>`), `eslint` sobre los archivos tocados y lectura del código. Los comandos que no ejecutó van en el bloque "Para que lo ejecutes tú" del reporte.
+
 ## 1. Elige los comandos según lo que cambiaste
+
+Las filas de compilación, typecheck y build de esta tabla son para que el usuario las ejecute; el agente las anota en el reporte sin correrlas.
 
 | Cambiaste | Ejecuta | Estado en la última revisión (2026-12-07) |
 | --- | --- | --- |

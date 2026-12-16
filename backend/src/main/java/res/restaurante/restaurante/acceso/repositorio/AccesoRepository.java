@@ -12,6 +12,17 @@ import res.restaurante.restaurante.acceso.entidad.Usuario;
 
 /** Consultas nativas de acceso. Los servicios contienen reglas; este repositorio contiene SQL. */
 public interface AccesoRepository extends Repository<Usuario, Long> {
+    @Query(value="SELECT EXISTS (SELECT 1 FROM asignaciones_usuario_sucursal a JOIN roles r ON r.id_rol=a.id_rol WHERE a.id_usuario=:idUsuario AND a.activa AND r.nombre='Jefe del sistema')", nativeQuery=true)
+    boolean esJefeSistema(@Param("idUsuario") Long idUsuario);
+    @Query(value="SELECT EXISTS (SELECT 1 FROM roles WHERE id_rol=:idRol AND nombre='Jefe del sistema')", nativeQuery=true)
+    boolean esRolJefe(@Param("idRol") Long idRol);
+    @Query(value="""
+      SELECT EXISTS (SELECT 1 FROM asignaciones_usuario_sucursal a
+        JOIN sucursales s ON s.id_sucursal=a.id_sucursal AND s.activa
+        JOIN roles r ON r.id_rol=a.id_rol AND r.activo
+        WHERE a.id_usuario=:idUsuario AND a.id_sucursal=:idSucursal AND a.activa)
+      """, nativeQuery=true)
+    boolean asignadoActivoEnSucursal(@Param("idUsuario") Long idUsuario, @Param("idSucursal") Long idSucursal);
     @Query(value="SELECT 1 FROM pg_advisory_xact_lock(471113)", nativeQuery=true)
     Integer bloquearCambiosAdministradores();
     @Query(value="SELECT count(*) FROM usuarios", nativeQuery=true) long contarUsuarios();

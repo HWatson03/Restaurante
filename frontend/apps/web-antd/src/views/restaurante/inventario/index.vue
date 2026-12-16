@@ -10,6 +10,7 @@ import {
   Col,
   Input,
   InputNumber,
+  message,
   Modal,
   Popconfirm,
   Row,
@@ -19,12 +20,12 @@ import {
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
 import * as inv from '#/api/restaurante/inventario';
 import { useSesionStore } from '#/store/sesion';
+import { paginasSiguientes } from '#/utils/paginacion';
 import {
   ejecutar,
   etiquetaEstado,
@@ -48,18 +49,34 @@ const seccion = ref<Seccion>('stock');
 /* ---------- Artículos controlados (con unidad base) ---------- */
 
 const articulos = ref<api.Producto[]>([]);
-const idProducto = ref<undefined | number>(undefined);
+const idProducto = ref<number | undefined>(undefined);
+
+async function todosLosProductos(): Promise<api.Producto[]> {
+  const todos: api.Producto[] = [];
+  const primera = await api.listarProductos({
+    idSucursal: requerir(sesion.idSucursal),
+    pagina: 0,
+    tamano: 100,
+  });
+  if (!primera) return todos;
+  todos.push(...primera.contenido);
+  for (const pagina of paginasSiguientes(primera.pagina, primera.totalPaginas)) {
+    const res = await api.listarProductos({
+      idSucursal: requerir(sesion.idSucursal),
+      pagina,
+      tamano: 100,
+    });
+    if (!res) break;
+    todos.push(...res.contenido);
+    if (res.ultima) break;
+  }
+  return todos;
+}
 
 async function cargarArticulos() {
   if (sesion.idSucursal === null) return;
-  const res = await intentar(() =>
-    api.listarProductos({
-      idSucursal: requerir(sesion.idSucursal),
-      pagina: 0,
-      tamano: 500,
-    }),
-  );
-  articulos.value = (res?.contenido ?? []).filter(
+  const todos = await intentar(() => todosLosProductos());
+  articulos.value = (todos ?? []).filter(
     (p) =>
       (p.tipo === 'INSUMO' || p.tipo === 'PRODUCTO') &&
       p.idUnidadBase !== null &&
@@ -252,7 +269,7 @@ const columnasAlertas: TableColumnsType<inv.Alerta> = [
 
 /* ---------- Conteo físico ---------- */
 
-const conteo = ref<null | inv.Conteo>(null);
+const conteo = ref<inv.Conteo | null>(null);
 const idsConteo = ref<number[]>([]);
 const motivoConteo = ref('');
 const cantidadesContadas = reactive<Record<number, number>>({});
@@ -392,17 +409,18 @@ onMounted(() => {
             v-if="puedeEntradas"
             type="primary"
             @click="abrirOperacion('entrada')"
-            >Entrada</Button
-          >
-          <Button v-if="puedeMermas" @click="abrirOperacion('merma')"
-            >Merma</Button
-          >
-          <Button v-if="puedeAjustes" @click="abrirOperacion('ajuste')"
-            >Ajuste</Button
-          >
-          <Button v-if="puedeAjustes" @click="abrirOperacion('stockMinimo')"
-            >Stock mínimo</Button
-          >
+            >
+Entrada
+</Button>
+          <Button v-if="puedeMermas" @click="abrirOperacion('merma')">
+Merma
+</Button>
+          <Button v-if="puedeAjustes" @click="abrirOperacion('ajuste')">
+Ajuste
+</Button>
+          <Button v-if="puedeAjustes" @click="abrirOperacion('stockMinimo')">
+Stock mínimo
+</Button>
         </Space>
 
         <Table
@@ -415,15 +433,21 @@ onMounted(() => {
           size="small"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'fecha'">{{
+            <template v-if="column.key === 'fecha'">
+{{
               formatearFechaHora(record.fechaMovimiento)
-            }}</template>
-            <template v-else-if="column.key === 'tipo'">{{
+            }}
+</template>
+            <template v-else-if="column.key === 'tipo'">
+{{
               etiquetaEstado(record.tipo)
-            }}</template>
-            <template v-else-if="column.key === 'cantidad'">{{
+            }}
+</template>
+            <template v-else-if="column.key === 'cantidad'">
+{{
               formatearCantidad(record.cantidad)
-            }}</template>
+            }}
+</template>
             <template v-else-if="column.key === 'acciones' && puedeAjustes">
               <Popconfirm
                 title="¿Revertir este movimiento?"
@@ -449,18 +473,20 @@ onMounted(() => {
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'tipo'">
-            <Tag :color="record.tipo.includes('VENC') ? 'red' : 'orange'">{{
+            <Tag :color="record.tipo.includes('VENC') ? 'red' : 'orange'">
+{{
               record.tipo
-            }}</Tag>
+            }}
+</Tag>
           </template>
-          <template v-else-if="column.key === 'vence'">{{
+          <template v-else-if="column.key === 'vence'">
+{{
             record.fechaVencimiento ?? '—'
-          }}</template>
+          }}
+</template>
         </template>
       </Table>
-      <span v-if="!alertas.length" class="text-gray-400"
-        >Sin alertas activas.</span
-      >
+      <span v-if="!alertas.length" class="text-gray-400">Sin alertas activas.</span>
     </Card>
 
     <Card v-else title="Conteo físico">
@@ -493,8 +519,9 @@ onMounted(() => {
             type="primary"
             :disabled="!puedeConteos"
             @click="iniciarConteo"
-            >Iniciar conteo</Button
-          >
+            >
+Iniciar conteo
+</Button>
         </Space>
       </template>
 
@@ -511,12 +538,16 @@ onMounted(() => {
           size="small"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'producto'">{{
+            <template v-if="column.key === 'producto'">
+{{
               nombreArticulo(record.idProducto)
-            }}</template>
-            <template v-else-if="column.key === 'sistema'">{{
+            }}
+</template>
+            <template v-else-if="column.key === 'sistema'">
+{{
               formatearCantidad(record.cantidadSistema)
-            }}</template>
+            }}
+</template>
             <template v-else-if="column.key === 'contada'">
               <Space>
                 <InputNumber
@@ -525,14 +556,16 @@ onMounted(() => {
                   :precision="6"
                   style="width: 120px"
                 />
-                <Button size="small" @click="contarArticulo(record.idProducto)"
-                  >Guardar</Button
-                >
+                <Button size="small" @click="contarArticulo(record.idProducto)">
+Guardar
+</Button>
               </Space>
             </template>
-            <template v-else-if="column.key === 'diferencia'">{{
+            <template v-else-if="column.key === 'diferencia'">
+{{
               formatearCantidad(record.diferencia)
-            }}</template>
+            }}
+</template>
           </template>
         </Table>
         <Space class="mt-4">
@@ -540,11 +573,12 @@ onMounted(() => {
             type="primary"
             :disabled="!puedeConteos"
             @click="confirmarConteo"
-            >Confirmar conteo</Button
-          >
-          <Button :disabled="!puedeConteos" danger @click="cancelarConteo"
-            >Cancelar conteo</Button
-          >
+            >
+Confirmar conteo
+</Button>
+          <Button :disabled="!puedeConteos" danger @click="cancelarConteo">
+Cancelar conteo
+</Button>
         </Space>
       </template>
     </Card>
@@ -569,8 +603,7 @@ onMounted(() => {
           />
         </label>
         <template v-if="operacion === 'entrada'">
-          <label
-            >Código de lote<Input
+          <label>Código de lote<Input
               v-model:value="form.codigoLote"
               :maxlength="120"
           /></label>
@@ -578,9 +611,7 @@ onMounted(() => {
             Fecha de vencimiento
             <Input v-model:value="form.fechaVencimiento" type="date" />
           </label>
-          <label
-            >Referencia<Input v-model:value="form.referencia" :maxlength="160"
-          /></label>
+          <label>Referencia<Input v-model:value="form.referencia" :maxlength="160" /></label>
         </template>
         <template v-if="operacion === 'ajuste'">
           <Select
@@ -593,14 +624,11 @@ onMounted(() => {
           </Select>
         </template>
         <template v-if="operacion === 'merma' || operacion === 'ajuste'">
-          <label
-            >Referencia *<Input
+          <label>Referencia *<Input
               v-model:value="form.referencia"
               :maxlength="160"
           /></label>
-          <label
-            >Motivo *<Input v-model:value="form.motivo" :maxlength="240"
-          /></label>
+          <label>Motivo *<Input v-model:value="form.motivo" :maxlength="240" /></label>
         </template>
       </Space>
     </Modal>

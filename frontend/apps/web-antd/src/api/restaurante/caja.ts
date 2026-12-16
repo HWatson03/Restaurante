@@ -54,8 +54,39 @@ export interface Custodia {
   montoPendiente: number;
 }
 
-const cabecera = () => ({
-  headers: { 'Idempotency-Key': crypto.randomUUID() },
+export interface PagoPorMetodo {
+  metodo: string;
+  monto: number;
+}
+
+export interface Resumen {
+  cantidadVentas: number;
+  depositos: number;
+  devolucionesEfectivo: number;
+  efectivoEsperado: number;
+  estado: string;
+  fondoInicial: number;
+  gastosEfectivo: number;
+  idSesion: number;
+  retiros: number;
+  retirosCustodia: number;
+  ventasEfectivo: number;
+  ventasPorMetodo: PagoPorMetodo[];
+}
+
+export interface Turno {
+  custodiaPendiente: Custodia | null;
+  sesionAbierta: null | SesionCaja;
+}
+
+/**
+ * Clave de idempotencia nueva. Genérela al abrir el formulario y reutilícela
+ * en cada reintento de la misma operación; así un doble clic o un timeout no duplica el movimiento.
+ */
+export const nuevaClave = () => crypto.randomUUID();
+
+const cabecera = (clave: string) => ({
+  headers: { 'Idempotency-Key': clave },
 });
 
 const base = (idSucursal: number) => `/v1/caja/sucursales/${idSucursal}`;
@@ -65,6 +96,12 @@ export const listarSesiones = (idSucursal: number) =>
 
 export const obtenerSesion = (idSucursal: number, idSesion: number) =>
   requestClient.get<SesionCaja>(`${base(idSucursal)}/sesiones/${idSesion}`);
+
+export const obtenerTurno = (idSucursal: number) =>
+  requestClient.get<Turno>(`${base(idSucursal)}/turno`);
+
+export const obtenerResumen = (idSucursal: number, idSesion: number) =>
+  requestClient.get<Resumen>(`${base(idSucursal)}/sesiones/${idSesion}/resumen`);
 
 export const abrirSesion = (
   idSucursal: number,
@@ -89,22 +126,24 @@ export const registrarDeposito = (
   idSucursal: number,
   idSesion: number,
   body: { monto: number; referencia: string },
+  clave: string = nuevaClave(),
 ) =>
   requestClient.post<MovimientoCaja>(
     `${base(idSucursal)}/sesiones/${idSesion}/depositos`,
     body,
-    cabecera(),
+    cabecera(clave),
   );
 
 export const registrarRetiro = (
   idSucursal: number,
   idSesion: number,
   body: { monto: number; referencia: string },
+  clave: string = nuevaClave(),
 ) =>
   requestClient.post<MovimientoCaja>(
     `${base(idSucursal)}/sesiones/${idSesion}/retiros`,
     body,
-    cabecera(),
+    cabecera(clave),
   );
 
 export const listarCategoriasGasto = (idSucursal: number) =>
@@ -129,22 +168,24 @@ export const registrarGasto = (
     metodoPago: MetodoPagoGasto;
     monto: number;
   },
+  clave: string = nuevaClave(),
 ) =>
   requestClient.post<Gasto>(
     `${base(idSucursal)}/sesiones/${idSesion}/gastos`,
     body,
-    cabecera(),
+    cabecera(clave),
   );
 
 export const corregirGasto = (
   idSucursal: number,
   idGasto: number,
   motivo: string,
+  clave: string = nuevaClave(),
 ) =>
   requestClient.post<Gasto>(
     `${base(idSucursal)}/gastos/${idGasto}/corregir`,
     { motivo },
-    cabecera(),
+    cabecera(clave),
   );
 
 export const listarCustodias = (idSucursal: number, idSesion: number) =>
@@ -157,9 +198,10 @@ export const entregarCustodia = (
   idSesion: number,
   idCustodia: number,
   body: { monto: number; referencia: string },
+  clave: string = nuevaClave(),
 ) =>
   requestClient.post<Custodia>(
     `${base(idSucursal)}/sesiones/${idSesion}/custodias/${idCustodia}/entregas`,
     body,
-    cabecera(),
+    cabecera(clave),
   );

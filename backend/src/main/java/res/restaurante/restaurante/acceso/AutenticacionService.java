@@ -25,6 +25,8 @@ import res.restaurante.restaurante.config.security.JwtUser;
 
 @Service
 public class AutenticacionService {
+    /** Nombre del rol único e irrevocable del titular del sistema (ver migración V13). */
+    public static final String ROL_JEFE_SISTEMA = "Jefe del sistema";
     private final UsuarioRepository usuarios;
     private final PersonaRepository personas;
     private final SucursalRepository sucursales;
@@ -59,11 +61,12 @@ public class AutenticacionService {
         validarLongitudBCrypt(password);
         Persona persona = obtenerOCrearPersona(datosPersona);
         Usuario admin = usuarios.save(new Usuario(nombreUsuario.trim(), persona, passwordEncoder.encode(password), false));
-        Long rolId = datosAcceso.buscarIdRolActivo("Administrador");
-        if (rolId == null) throw new IllegalStateException("No existe el rol Administrador inicial");
+        // El primer usuario de la instalación es el jefe del sistema (rol único e irrevocable).
+        Long rolId = datosAcceso.buscarIdRolActivo(ROL_JEFE_SISTEMA);
+        if (rolId == null) throw new IllegalStateException("No existe el rol " + ROL_JEFE_SISTEMA);
         datosAcceso.crearAsignacion(admin.getIdUsuario(), sucursal.getIdSucursal(), rolId, true, admin.getIdUsuario());
         datosAcceso.registrarEvento(admin.getIdUsuario(), admin.getIdUsuario(), sucursal.getIdSucursal(), "ADMIN_INICIAL_CREADO", "{}");
-        return emitir(admin, sucursal.getIdSucursal());
+        return emitir(admin, sucursal.getIdSucursal(), null);
     }
 
     private Persona obtenerOCrearPersona(PersonaDatos datos) {
@@ -80,7 +83,27 @@ public class AutenticacionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos"));
         Long sucursal = datosAcceso.buscarSucursalOperativa(usuario.getIdUsuario()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "El usuario no tiene sucursal operativa asignada"));
-        return emitir(usuario, sucursal);
+        return emitir(usuario, sucursal, null);
+    }
+
+    /**
+     * Entrar como otro usuario sin contraseña. Exclusivo del jefe del sistema, con cualquier rol como destino.
+     * Sin límite de duración absoluta; la sesión queda registrada y se puede cerrar como cualquier otra.
+     */
+    @Transactional
+    public TokenRespuesta suplantar(JwtUser actor, Long idUsuario, Long idSucursal) {
+        if (actor.suplantado())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Ya está usando otra cuenta; termine esa sesión antes");
+        if (!datosAcceso.esJefeSistema(actor.userId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo el jefe del sistema puede entrar como otro usuario");
+        if (actor.userId().equals(idUsuario))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No puede entrar con su propia cuenta");
+        Usuario destino = usuarios.findById(idUsuario).filter(Usuario::isActivo)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario inexistente o inactivo"));
+        if (!datosAcceso.asignadoActivoEnSucursal(idUsuario, idSucursal))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El usuario no tiene asignación activa en esa sucursal");
+        datosAcceso.registrarEvento(actor.userId(), idUsuario, idSucursal, "SUPLANTACION_INICIADA", "{}");
+        return emitir(destino, idSucursal, actor.userId());
     }
 
     @Transactional
@@ -93,7 +116,7 @@ public class AutenticacionService {
         if (consumed != 1) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token revocado o ya utilizado");
         Usuario usuario = usuarios.findById(claims.userId()).filter(Usuario::isActivo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario inactivo"));
-        return emitir(usuario, claims.branchId());
+        return emitir(usuario, claims.branchId(), claims.actorId());
     }
 
     @Transactional
@@ -113,13 +136,13 @@ public class AutenticacionService {
         datosAcceso.registrarEvento(usuario.getIdUsuario(), usuario.getIdUsuario(), null, "PASSWORD_CAMBIADO", "{}");
     }
 
-    private TokenRespuesta emitir(Usuario usuario, Long sucursal) {
+    private TokenRespuesta emitir(Usuario usuario, Long sucursal, Long actorId) {
         UUID sessionId = UUID.randomUUID();
         Instant now = Instant.now();
         String refresh = jwt.createRefreshToken(usuario.getIdUsuario(), usuario.getNombreUsuario(), "session", sessionId,
-                sucursal, usuario.getVersionSeguridad());
+                sucursal, usuario.getVersionSeguridad(), actorId);
         String access = jwt.createAccessToken(usuario.getIdUsuario(), usuario.getNombreUsuario(), "session", sessionId,
-                sucursal, usuario.getVersionSeguridad());
+                sucursal, usuario.getVersionSeguridad(), actorId);
         datosAcceso.crearSesion(sessionId, usuario.getIdUsuario(), sha256(refresh), now, now,
                 now.plusMillis(jwt.refreshExpirationMs()));
         long accessExpiresIn = (jwt.accessExpirationMs() + 999) / 1000;

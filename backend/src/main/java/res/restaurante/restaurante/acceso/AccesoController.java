@@ -9,15 +9,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.acceso.entidad.Rol;
 import res.restaurante.restaurante.acceso.entidad.Sucursal;
 import res.restaurante.restaurante.acceso.entidad.Usuario;
 import res.restaurante.restaurante.config.api.PaginacionApi;
+import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
 
 @RestController
@@ -151,9 +150,7 @@ public class AccesoController {
     }
 
     private static JwtUser principal(Authentication authentication) {
-        if (authentication == null || !(authentication.getPrincipal() instanceof JwtUser user))
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return user;
+        return CurrentUser.requerir(authentication);
     }
 
     private static UsuarioRespuesta respuestaUsuario(Usuario usuario) {

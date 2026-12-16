@@ -7,6 +7,7 @@ import java.util.Set;
  */
 public enum Permiso {
     USUARIOS_CONSULTAR("usuarios.consultar"), USUARIOS_ADMINISTRAR("usuarios.administrar"),
+    USUARIOS_SUPLANTAR("usuarios.suplantar"),
     ROLES_ADMINISTRAR("roles.administrar"), PERMISOS_ASIGNAR("permisos.asignar"),
     SUCURSALES_ADMINISTRAR("sucursales.administrar"), MENU_CONSULTAR("menu.consultar"),
     MENU_EDITAR("menu.editar"), MENU_PRECIOS_EDITAR("menu.precios.editar"),
@@ -23,7 +24,7 @@ public enum Permiso {
     GASTOS_CONSULTAR("gastos.consultar"), GASTOS_REGISTRAR("gastos.registrar"), GASTOS_CATEGORIAS_ADMINISTRAR("gastos.categorias.administrar"),
     GASTOS_CORREGIR("gastos.corregir"), REPORTES_CONSULTAR("reportes.consultar"),
     REPORTES_EXPORTAR("reportes.exportar"), REPORTES_HISTORICOS("reportes.historicos"),
-    REPORTES_CONSOLIDAR("reportes.consolidar");
+    REPORTES_CONSOLIDAR("reportes.consolidar"), RESTAURANTE_LOGO_ADMINISTRAR("restaurante.logo.administrar");
 
     private final String codigo;
 

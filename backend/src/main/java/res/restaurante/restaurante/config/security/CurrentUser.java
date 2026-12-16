@@ -2,8 +2,10 @@ package res.restaurante.restaurante.config.security;
 
 import java.util.Optional;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Acceso tipado a la identidad de seguridad para auditoría y servicios. */
 public final class CurrentUser {
@@ -15,5 +17,12 @@ public final class CurrentUser {
             return Optional.of(user);
         }
         return Optional.empty();
+    }
+
+    /** Identidad del JWT de la petición; responde 401 si no hay una autenticada. */
+    public static JwtUser requerir(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof JwtUser user))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return user;
     }
 }
