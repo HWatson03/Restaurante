@@ -14,6 +14,7 @@ const administracion: RouteRecordRaw = {
       'usuarios.consultar',
       'roles.administrar',
       'sucursales.administrar',
+      'restaurante.logo.administrar',
     ],
     icon: 'lucide:shield',
     order: 20,
@@ -54,6 +55,16 @@ const administracion: RouteRecordRaw = {
       },
       name: 'AdminSucursales',
       path: 'sucursales',
+    },
+    {
+      component: () => import('#/views/restaurante/administracion/logo/index.vue'),
+      meta: {
+        authority: ['restaurante.logo.administrar'],
+        icon: 'lucide:image',
+        title: 'Logo del restaurante',
+      },
+      name: 'AdminLogo',
+      path: 'logo',
     },
   ],
 };

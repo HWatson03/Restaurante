@@ -78,15 +78,6 @@ const coreRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        name: 'InitialSetup',
-        path: 'initial-setup',
-        component: () =>
-          import('#/views/_core/authentication/initial-setup.vue'),
-        meta: {
-          title: 'Configuración inicial',
-        },
-      },
-      {
         name: 'CodeLogin',
         path: 'code-login',
         component: () => import('#/views/_core/authentication/code-login.vue'),
@@ -121,6 +112,19 @@ const coreRoutes: RouteRecordRaw[] = [
         },
       },
     ],
+  },
+  /**
+   * Configuración inicial: fuera del layout de autenticación para usar todo el
+   * ancho de la pantalla. Conserva la misma ruta pública /auth/initial-setup.
+   */
+  {
+    component: () => import('#/views/_core/authentication/initial-setup.vue'),
+    meta: {
+      hideInTab: true,
+      title: 'Configuración inicial',
+    },
+    name: 'InitialSetup',
+    path: '/auth/initial-setup',
   },
 ];
 

@@ -26,6 +26,7 @@ import {
 import { describirError } from '#/utils/errores';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+export const RESTAURANTE_API_URL = apiURL;
 
 /**
  * Comprueba si el backend responde. Usa `fetch` directo (no el cliente) para que
@@ -79,6 +80,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   });
 
   client.addResponseInterceptor({
+    fulfilled: (response) => response.data,
     rejected: async (error: any) => {
       const status: number | undefined = error?.response?.status;
       const url: string = error?.config?.url ?? '';

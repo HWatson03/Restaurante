@@ -5,9 +5,9 @@ import { useRouter } from 'vue-router';
 
 import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
-import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
+import { useAccessStore, useUserStore } from '@vben/stores';
 
-import { defineStore } from 'pinia';
+import { defineStore, getActivePinia } from 'pinia';
 
 import * as acceso from '#/api/restaurante/acceso';
 import { useSesionStore } from '#/store/sesion';
@@ -27,6 +27,21 @@ export function estaSuplantando() {
 
 export function nombreDelJefeGuardado() {
   return leerRespaldo(sessionStorage.getItem(CLAVE_RESPALDO_JEFE))?.nombre ?? '';
+}
+
+/** Resetea solo stores compatibles con Pinia Options API. */
+function resetStoresCompatibles() {
+  const stores = getActivePinia()?._s;
+  if (!stores) return;
+
+  for (const store of stores.values()) {
+    if (typeof store.$reset !== 'function') continue;
+    try {
+      store.$reset();
+    } catch {
+      // Un store defectuoso no debe impedir limpiar los demás al cerrar sesión.
+    }
+  }
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -81,7 +96,7 @@ export const useAuthStore = defineStore('auth', () => {
       // La sesión puede haber expirado: igual se limpia el estado local.
     }
     sessionStorage.removeItem(CLAVE_RESPALDO_JEFE);
-    resetAllStores();
+    resetStoresCompatibles();
     sesion.limpiar();
     accessStore.setLoginExpired(false);
 

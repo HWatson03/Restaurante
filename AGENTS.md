@@ -35,6 +35,7 @@ Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio d
 
 Pregunta antes de seguir cuando:
 
+- Antes de implementar, cuando el plan de la sección 5 aún no tiene aprobación del usuario. Con el plan aprobado, sigue hasta terminar sin preguntar lo que ya está decidido.
 - La decisión de negocio no está en `docs/` (la respuesta cambiaría la implementación).
 - El cambio alteraría una migración ya aplicada o un contrato de API existente.
 - Vas a tocar un archivo con cambios sin commitear que no son tuyos.
@@ -44,16 +45,23 @@ Si solo hay una parte bloqueada, termina el resto y di qué quedó pendiente.
 
 ## 5. Flujo de trabajo
 
-1. Plan corto: archivos a tocar, migración (si aplica), permisos nuevos, tests, endpoints en OpenAPI.
+1. **Plan primero, aprobación después (obligatorio para todos los agentes).** Antes de editar ningún archivo, propón un plan corto: archivos a tocar, migración (si aplica), permisos nuevos, tests, endpoints en OpenAPI, y qué no vas a tocar. Si algo no está claro, pregunta primero. Después **espera la aprobación explícita del usuario** en su mensaje; no sigas con la implementación por tu cuenta, aunque el plan parezca obvio. Una aprobación de un plan anterior no cubre un plan nuevo. Este paso no se omite porque la tarea sea pequeña o el usuario haya pedido "hazlo" en otra ocasión.
 2. Implementa siguiendo la skill del área:
    - Backend de dominio → `restaurante-backend-modulo`
    - Esquema → `restaurante-migraciones-flyway`
    - Frontend → `restaurante-frontend-vben`
    - Avance de etapa → `restaurante-etapas`
-3. Verifica con `restaurante-verificacion`.
-4. Reporta: qué cambió, qué comandos ejecutaste con su resultado real, y qué no pudiste verificar y por qué.
+3. Verifica con `restaurante-verificacion`, respetando la regla de la sección 6 sobre quién compila y levanta el proyecto.
+4. Reporta: qué cambió, qué comandos ejecutaste con su resultado real, y qué no pudiste verificar y por qué. Lo que dejaste para el usuario (typecheck, compilación, build, arranque) va en un bloque aparte "Para que lo ejecutes tú".
 
 ## 6. Comandos de construcción
+
+**Regla de ejecución para todos los agentes (opencode, Claude Code, Codex, etc.):**
+
+- El usuario ejecuta **manualmente** el typecheck, la compilación y el build, y levanta el backend y el frontend. Un agente **no** ejecuta: `pnpm --filter @vben/web-antd typecheck`, `vue-tsc`, `pnpm build:antd`, `pnpm dev:antd`, `./backend/mvnw ... compile`, `./backend/mvnw ... spring-boot:run`, `scripts/verificar.sh` ni ningún comando que arranque un servidor (Vite, Spring Boot, `vite preview`) o que deje procesos en segundo plano.
+- Un agente sí puede ejecutar pruebas unitarias acotadas a los archivos que cambió (`pnpm exec vitest run --dom <archivo>`), lint de los archivos tocados (`pnpm exec eslint <archivos>`) y lectura de código. No ejecuta la suite completa de integración que escribe en la base del `.env` sin autorización.
+- En el reporte final, el agente lista explícitamente bajo **"Para que lo ejecutes tú"** los comandos que el usuario debe correr (typecheck, compilación, build, arranque) y los archivos a revisar. No los presenta como verificados.
+- Si una tarea no puede darse por buena sin compilar, se dice así en la primera frase del reporte; no se inventa un resultado.
 
 Desde la raíz del repositorio (backend) y desde `frontend/` (frontend). Requisitos: Java 21; Node `^22.18` o `^24`; pnpm `>=11` (el proyecto exige pnpm, no npm).
 

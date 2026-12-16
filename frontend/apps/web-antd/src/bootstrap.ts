@@ -13,10 +13,21 @@ import { $t, setupI18n } from '#/locales';
 
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
+import { RESTAURANTE_API_URL } from './api/request';
 import App from './app.vue';
 import { router } from './router';
 
 async function bootstrap(namespace: string) {
+  try {
+    const respuesta = await fetch(`${RESTAURANTE_API_URL}/v1/restaurante/logo`, { cache: 'no-store' });
+    if (respuesta.ok) {
+      const logo = URL.createObjectURL(await respuesta.blob());
+      preferences.logo.source = logo;
+      preferences.logo.sourceDark = logo;
+    }
+  } catch {
+    // El logo de la plantilla permanece como valor por defecto.
+  }
   // Inicializar adaptadores de componentes
   await initComponentAdapter();
 

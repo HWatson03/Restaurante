@@ -19,9 +19,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.config.api.PaginacionApi;
+import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
 
 import static res.restaurante.restaurante.catalogo.CatalogoDto.*;
@@ -236,9 +236,7 @@ public class CatalogoController {
     }
 
     private static JwtUser principal(Authentication authentication) {
-        if (authentication == null || !(authentication.getPrincipal() instanceof JwtUser user))
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return user;
+        return CurrentUser.requerir(authentication);
     }
 
     public record CategoriaSolicitud(@NotBlank @Size(max=100) String nombre, @Size(max=240) String descripcion) { }

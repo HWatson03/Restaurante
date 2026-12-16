@@ -24,7 +24,7 @@ public enum Permiso {
     GASTOS_CONSULTAR("gastos.consultar"), GASTOS_REGISTRAR("gastos.registrar"), GASTOS_CATEGORIAS_ADMINISTRAR("gastos.categorias.administrar"),
     GASTOS_CORREGIR("gastos.corregir"), REPORTES_CONSULTAR("reportes.consultar"),
     REPORTES_EXPORTAR("reportes.exportar"), REPORTES_HISTORICOS("reportes.historicos"),
-    REPORTES_CONSOLIDAR("reportes.consolidar");
+    REPORTES_CONSOLIDAR("reportes.consolidar"), RESTAURANTE_LOGO_ADMINISTRAR("restaurante.logo.administrar");
 
     private final String codigo;
 

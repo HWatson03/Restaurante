@@ -8,9 +8,6 @@ import java.security.Principal;
  */
 public record JwtUser(Long userId, String subject, String role, String sessionId,
                       Long branchId, long securityVersion, Long actorId) implements Principal {
-    public JwtUser(Long userId, String subject, String role) {
-        this(userId, subject, role, null, null, 0L, null);
-    }
     public JwtUser(Long userId, String subject, String role, String sessionId, Long branchId, long securityVersion) {
         this(userId, subject, role, sessionId, branchId, securityVersion, null);
     }

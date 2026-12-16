@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
 
 import static res.restaurante.restaurante.inventario.InventarioDto.*;
@@ -86,7 +87,7 @@ public class InventarioController {
     @PostMapping("/sucursales/{idSucursal}/conteos/{idConteo}/cancelar")
     public Conteo cancelar(Authentication auth,@PathVariable Long idSucursal,@PathVariable Long idConteo){return inventario.cancelarConteo(principal(auth),idSucursal,idConteo);}
 
-    private JwtUser principal(Authentication auth){if(auth==null||!(auth.getPrincipal() instanceof JwtUser user))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED);return user;}
+    private JwtUser principal(Authentication auth){return CurrentUser.requerir(auth);}
     public record LoteRequest(@NotNull @DecimalMin(value="0.000001") BigDecimal cantidad,java.time.LocalDate fechaVencimiento,
             @Size(max=120) String codigoLoteExterno,@Size(max=160) String referencia){}
     public record OperacionRequest(@NotNull @DecimalMin(value="0.000001") BigDecimal cantidad,@NotBlank @Size(max=160) String referencia,

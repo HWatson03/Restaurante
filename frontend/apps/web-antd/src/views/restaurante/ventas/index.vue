@@ -10,6 +10,7 @@ import {
   Col,
   Input,
   InputNumber,
+  message,
   Modal,
   Radio,
   RadioGroup,
@@ -20,12 +21,12 @@ import {
   Space,
   Table,
   Tag,
-  message,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
 import * as ventas from '#/api/restaurante/ventas';
 import { useSesionStore } from '#/store/sesion';
+import { paginasSiguientes } from '#/utils/paginacion';
 import {
   formatearFechaHora,
   formatearMonto,
@@ -55,17 +56,33 @@ const productos = ref<api.Producto[]>([]);
 const cargandoCarta = ref(false);
 const TIPOS_VENDIBLES = new Set(['COMBO', 'EXTRA', 'PLATO', 'PRODUCTO']);
 
+async function todosLosProductos(): Promise<api.Producto[]> {
+  const todos: api.Producto[] = [];
+  const primera = await api.listarProductos({
+    idSucursal: requerir(sesion.idSucursal),
+    pagina: 0,
+    tamano: 100,
+  });
+  if (!primera) return todos;
+  todos.push(...primera.contenido);
+  for (const pagina of paginasSiguientes(primera.pagina, primera.totalPaginas)) {
+    const res = await api.listarProductos({
+      idSucursal: requerir(sesion.idSucursal),
+      pagina,
+      tamano: 100,
+    });
+    if (!res) break;
+    todos.push(...res.contenido);
+    if (res.ultima) break;
+  }
+  return todos;
+}
+
 async function cargarCarta() {
   if (sesion.idSucursal === null) return;
   cargandoCarta.value = true;
-  const res = await intentar(() =>
-    api.listarProductos({
-      idSucursal: requerir(sesion.idSucursal),
-      pagina: 0,
-      tamano: 200,
-    }),
-  );
-  productos.value = (res?.contenido ?? []).filter(
+  const todos = await intentar(() => todosLosProductos());
+  productos.value = (todos ?? []).filter(
     (p) =>
       p.activo && !p.archivado && !p.agotado && TIPOS_VENDIBLES.has(p.tipo),
   );
@@ -207,7 +224,7 @@ async function cobrar() {
 
 /* ---------- Consulta y devolución ---------- */
 
-const idVentaBuscada = ref<undefined | number>(undefined);
+const idVentaBuscada = ref<number | undefined>(undefined);
 const ventaConsultada = ref<null | ventas.Venta>(null);
 const devolucion = reactive({
   motivo: '',
@@ -281,8 +298,8 @@ const columnasLineas: TableColumnsType<ventas.Linea> = [
 const consumo = reactive({
   beneficiario: '',
   cantidad: 1,
-  idProducto: undefined as undefined | number,
-  idVariante: undefined as undefined | number,
+  idProducto: undefined as number | undefined,
+  idVariante: undefined as number | undefined,
   motivo: '',
   tipo: 'PERSONAL' as ventas.TipoConsumo,
 });
@@ -378,9 +395,7 @@ onMounted(() => {
               show-icon
               :message="`Pedido #${pedido.idPedido} · ${pedido.estado}`"
             />
-            <span v-if="!carrito.length" class="text-gray-400"
-              >Agregue productos desde la carta.</span
-            >
+            <span v-if="!carrito.length" class="text-gray-400">Agregue productos desde la carta.</span>
             <div
               v-for="item in carrito"
               :key="item.idVariante"
@@ -421,8 +436,9 @@ onMounted(() => {
                 type="primary"
                 :disabled="!pedido"
                 @click="abrirCobro"
-                >Cobrar</Button
-              >
+                >
+Cobrar
+</Button>
               <Button @click="nuevaVenta">Nueva venta</Button>
             </Space>
             <Alert
@@ -464,12 +480,16 @@ onMounted(() => {
           size="small"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'precio'">{{
+            <template v-if="column.key === 'precio'">
+{{
               formatearMonto(record.precioUnitario)
-            }}</template>
-            <template v-else-if="column.key === 'importe'">{{
+            }}
+</template>
+            <template v-else-if="column.key === 'importe'">
+{{
               formatearMonto(record.importeTotal)
-            }}</template>
+            }}
+</template>
             <template v-else-if="column.key === 'devolver'">
               <InputNumber
                 v-if="puedeDevolver"
@@ -495,9 +515,9 @@ onMounted(() => {
           style="width: 100%"
         >
           <Select v-model:value="devolucion.condicion" style="width: 260px">
-            <SelectOption value="CERRADO"
-              >Producto cerrado (repone stock)</SelectOption
-            >
+            <SelectOption value="CERRADO">
+Producto cerrado (repone stock)
+</SelectOption>
             <SelectOption value="ABIERTO">Producto abierto</SelectOption>
             <SelectOption value="PREPARADO">Producto preparado</SelectOption>
           </Select>
@@ -506,9 +526,9 @@ onMounted(() => {
             placeholder="Motivo de la devolución"
             :maxlength="240"
           />
-          <Button danger :loading="devolviendo" @click="devolver"
-            >Registrar devolución</Button
-          >
+          <Button danger :loading="devolviendo" @click="devolver">
+Registrar devolución
+</Button>
         </Space>
       </template>
     </Card>
@@ -538,8 +558,7 @@ onMounted(() => {
                 v-for="p in productos"
                 :key="p.idProducto"
                 :value="p.idProducto"
-                >{{ p.nombre }}</SelectOption
-              >
+                >{{ p.nombre }}</SelectOption>
             </Select>
           </label>
         </Col>
@@ -555,35 +574,30 @@ onMounted(() => {
                 v-for="v in variantesConsumo"
                 :key="v.idVarianteProducto"
                 :value="v.idVarianteProducto"
-                >{{ v.nombre }}</SelectOption
-              >
+                >{{ v.nombre }}</SelectOption>
             </Select>
           </label>
         </Col>
         <Col :xs="24" :md="8">
-          <label
-            >Cantidad *<InputNumber
+          <label>Cantidad *<InputNumber
               v-model:value="consumo.cantidad"
               :min="0.000001"
               style="width: 100%"
           /></label>
         </Col>
         <Col :xs="24" :md="8">
-          <label
-            >Beneficiario<Input
+          <label>Beneficiario<Input
               v-model:value="consumo.beneficiario"
               :maxlength="120"
           /></label>
         </Col>
         <Col :xs="24" :md="8">
-          <label
-            >Motivo *<Input v-model:value="consumo.motivo" :maxlength="240"
-          /></label>
+          <label>Motivo *<Input v-model:value="consumo.motivo" :maxlength="240" /></label>
         </Col>
       </Row>
-      <Tag v-if="!puedeConsumo" color="orange" class="mt-3"
-        >Requiere permiso «ventas.cobrar»</Tag
-      >
+      <Tag v-if="!puedeConsumo" color="orange" class="mt-3">
+Requiere permiso «ventas.cobrar»
+</Tag>
       <Button
         v-if="puedeConsumo"
         class="mt-4"
@@ -624,16 +638,18 @@ onMounted(() => {
           danger
           size="small"
           @click="pagos.splice(idx, 1)"
-          >Quitar</Button
-        >
+          >
+Quitar
+</Button>
       </Space>
       <div class="flex gap-2">
         <Button
           v-if="pagos.length < 2"
           size="small"
           @click="pagos.push({ metodo: 'QR', monto: 0 })"
-          >Agregar pago</Button
-        >
+          >
+Agregar pago
+</Button>
       </div>
       <p
         class="mt-3"

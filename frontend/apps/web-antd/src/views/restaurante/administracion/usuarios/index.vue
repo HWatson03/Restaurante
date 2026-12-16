@@ -21,10 +21,18 @@ import {
   Tag,
   Tooltip,
 } from 'ant-design-vue';
+import Swal from 'sweetalert2';
 
 import * as api from '#/api/restaurante/acceso';
 import { useAuthStore } from '#/store/auth';
 import { useSesionStore } from '#/store/sesion';
+import {
+  apellidosSonValidos,
+  ciEsValido,
+  correoEsValido,
+  nombresSonValidos,
+  telefonoEsValido,
+} from '#/utils/persona-validacion';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
 defineOptions({ name: 'AdminUsuarios' });
@@ -126,6 +134,39 @@ const formAlta = reactive({
   telefono: '',
 });
 
+const erroresPersonaAlta = computed(() => ({
+  ci: ciEsValido(formAlta.ci) ? '' : 'Use solo dígitos y guiones.',
+  nombres: nombresSonValidos(formAlta.nombres)
+    ? ''
+    : 'Use solo letras y espacios entre palabras.',
+  paterno: apellidosSonValidos(formAlta.paterno, formAlta.materno)
+    ? ''
+    : 'Indique al menos un apellido.',
+  materno: apellidosSonValidos(formAlta.paterno, formAlta.materno)
+    ? ''
+    : 'Indique al menos un apellido.',
+  email: correoEsValido(formAlta.email) ? '' : 'Debe terminar en @gmail.com.',
+  telefono: telefonoEsValido(formAlta.telefono)
+    ? ''
+    : 'Use entre 8 y 40 dígitos.',
+}));
+const camposTocadosAlta = ref(new Set<string>());
+const intentoEnvioAlta = ref(false);
+
+function marcarTocadoAlta(campo: string) {
+  camposTocadosAlta.value.add(campo);
+}
+
+function errorVisibleAlta(campo: keyof typeof erroresPersonaAlta.value) {
+  const esApellido = campo === 'paterno' || campo === 'materno';
+  const apellidoTocado =
+    camposTocadosAlta.value.has('paterno') || camposTocadosAlta.value.has('materno');
+  return intentoEnvioAlta.value || camposTocadosAlta.value.has(campo) ||
+    (esApellido && apellidoTocado)
+    ? erroresPersonaAlta.value[campo]
+    : '';
+}
+
 async function abrirAlta() {
   Object.assign(formAlta, {
     ci: '',
@@ -139,6 +180,8 @@ async function abrirAlta() {
     paterno: '',
     telefono: '',
   });
+  camposTocadosAlta.value.clear();
+  intentoEnvioAlta.value = false;
   // Sucursales y roles requieren permisos propios; sin ellos solo se usa la sucursal actual.
   if (puedeSucursales.value)
     sucursales.value = (await intentar(api.listarSucursales)) ?? [];
@@ -147,6 +190,26 @@ async function abrirAlta() {
 }
 
 async function guardarAlta() {
+  intentoEnvioAlta.value = true;
+  const invalidos = Object.entries(erroresPersonaAlta.value)
+    .filter(([, error]) => error)
+    .map(([campo]) => campo);
+  if (invalidos.length) {
+    const etiquetas: Record<string, string> = {
+      ci: 'CI',
+      nombres: 'nombres',
+      paterno: 'apellido paterno',
+      materno: 'apellido materno',
+      email: 'correo',
+      telefono: 'teléfono',
+    };
+    await Swal.fire({
+      icon: 'error',
+      title: 'Revisa los datos de la persona',
+      text: `Corrige estos campos: ${invalidos.map((campo) => etiquetas[campo] ?? campo).join(', ')}.`,
+    });
+    return;
+  }
   if (
     !formAlta.nombreUsuario.trim() ||
     !formAlta.ci.trim() ||
@@ -488,18 +551,26 @@ onMounted(() => {
             v-model:value="formAlta.nombreUsuario"
             :maxlength="80"
         /></label>
-        <label>CI *<Input v-model:value="formAlta.ci" :maxlength="30" /></label>
-        <label>Nombres *<Input v-model:value="formAlta.nombres" :maxlength="120" /></label>
+        <label>CI *<Input v-model:value="formAlta.ci" :maxlength="30" :status="errorVisibleAlta('ci') ? 'error' : undefined" :class="{ 'dato-persona-invalido': errorVisibleAlta('ci') }" @blur="marcarTocadoAlta('ci')" @input="marcarTocadoAlta('ci')" /><span v-if="errorVisibleAlta('ci')" class="text-xs text-red-600">{{ errorVisibleAlta('ci') }}</span></label>
+        <label>Nombres *<Input v-model:value="formAlta.nombres" :maxlength="120" :status="errorVisibleAlta('nombres') ? 'error' : undefined" :class="{ 'dato-persona-invalido': errorVisibleAlta('nombres') }" @blur="marcarTocadoAlta('nombres')" @input="marcarTocadoAlta('nombres')" /><span v-if="errorVisibleAlta('nombres')" class="text-xs text-red-600">{{ errorVisibleAlta('nombres') }}</span></label>
         <label>Apellido paterno<Input
             v-model:value="formAlta.paterno"
             :maxlength="80"
-        /></label>
+            :status="errorVisibleAlta('paterno') ? 'error' : undefined"
+            :class="{ 'dato-persona-invalido': errorVisibleAlta('paterno') }"
+            @blur="marcarTocadoAlta('paterno')"
+            @input="marcarTocadoAlta('paterno')"
+        /><span v-if="errorVisibleAlta('paterno')" class="text-xs text-red-600">{{ errorVisibleAlta('paterno') }}</span></label>
         <label>Apellido materno<Input
             v-model:value="formAlta.materno"
             :maxlength="80"
-        /></label>
-        <label>Teléfono<Input v-model:value="formAlta.telefono" :maxlength="40" /></label>
-        <label>Correo<Input v-model:value="formAlta.email" :maxlength="160" /></label>
+            :status="errorVisibleAlta('materno') ? 'error' : undefined"
+            :class="{ 'dato-persona-invalido': errorVisibleAlta('materno') }"
+            @blur="marcarTocadoAlta('materno')"
+            @input="marcarTocadoAlta('materno')"
+        /><span v-if="errorVisibleAlta('materno')" class="text-xs text-red-600">{{ errorVisibleAlta('materno') }}</span></label>
+        <label>Teléfono<Input v-model:value="formAlta.telefono" :maxlength="40" :status="errorVisibleAlta('telefono') ? 'error' : undefined" :class="{ 'dato-persona-invalido': errorVisibleAlta('telefono') }" @blur="marcarTocadoAlta('telefono')" @input="marcarTocadoAlta('telefono')" /><span v-if="errorVisibleAlta('telefono')" class="text-xs text-red-600">{{ errorVisibleAlta('telefono') }}</span></label>
+        <label>Correo<Input v-model:value="formAlta.email" :maxlength="160" :status="errorVisibleAlta('email') ? 'error' : undefined" :class="{ 'dato-persona-invalido': errorVisibleAlta('email') }" @blur="marcarTocadoAlta('email')" @input="marcarTocadoAlta('email')" /><span v-if="errorVisibleAlta('email')" class="text-xs text-red-600">{{ errorVisibleAlta('email') }}</span></label>
         <label>
           Contraseña temporal *
           <Input.Password
@@ -703,3 +774,9 @@ Permisos
     </Drawer>
   </Space>
 </template>
+
+<style scoped>
+.dato-persona-invalido :deep(input) {
+  color: #dc2626;
+}
+</style>
