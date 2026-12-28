@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Funcionalidad integral"
+  short_description: "Restaurante Yaps · Funcionalidad integral"
+  default_prompt: "Usa $restaurante-feature-integral para esta tarea. Planifica un cambio de cobro con API y panel."

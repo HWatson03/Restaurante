@@ -1,6 +1,6 @@
 # Restaurante (Yaps) — reglas para agentes de código
 
-Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio de cada sesión. Mantenerlo corto: los procedimientos detallados están en las skills de `.opencode/skills/` y la explicación de arquitectura en `docs/guia-arquitectura-y-desarrollo.md`.
+Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio de cada sesión. Mantenerlo corto: los procedimientos detallados están en las skills de `.agents/skills/` y la explicación de arquitectura en `docs/guia-arquitectura-y-desarrollo.md`.
 
 ## 1. Antes de tocar nada
 
@@ -11,7 +11,7 @@ Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio d
 
 ## 2. Líneas rojas (no negociables)
 
-- **Migraciones Flyway:** nunca edites una migración existente (`V1`…`V12`). Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-migraciones-flyway`.
+- **Migraciones Flyway:** nunca edites una migración existente. Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-migraciones-flyway`.
 - **Esquema solo por Flyway:** prohibido `ddl-auto` distinto de `validate` y crear tablas desde JPA.
 - **Dinero y cantidades:** `BigDecimal` siempre. Nunca `float` ni `double`. Redondeo `HALF_UP` solo en el total de línea o venta.
 - **Identificadores:** entidades con `Long idXxx` específico (`idSucursal`, `idVenta`), nunca un campo genérico `id`. Columnas `snake_case` con prefijo `id_` y mapeo explícito con `@Column(name = ...)` / `@JoinColumn(name = ...)`.
@@ -82,7 +82,7 @@ Scripts (`scripts/`):
 
 Acceso a la base para agentes: el servidor MCP `restaurante_db` (opencode) y `restaurante-db` (`.mcp.json`) usa `scripts/db/mcp-postgres.sh`. Las consultas son de lectura; las escrituras, la carga de CSV y la gestión de conexiones piden confirmación o están denegadas en `opencode.json`.
 
-**La estructura real del sistema está en la base de datos.** Antes de confiar en un documento sobre tablas, columnas, estados o restricciones, consúltala con el MCP: en Claude Code, perfil `restaurante-db (env)`, base `restaurante`, con `postgres_mcp_db_context` (objectType `tables`) o `information_schema`. Si la documentación contradice la base, gana la base y se corrige la documentación. Las tablas de caja son `sesiones_caja`, `movimientos_caja`, `custodias_efectivo`, `retiros_propietario`, `gastos` y `comprobantes_gasto`; las de venta son `ventas`, `pagos_venta` y `pedidos`.
+**La estructura real del sistema está en la base de datos.** Antes de confiar en un documento sobre tablas, columnas, estados o restricciones, consúltala con el MCP: en Claude Code, perfil `restaurante-db (env)`, base `restaurante`, con `postgres_mcp_db_context` (objectType `tables`) o `information_schema`. Si la documentación contradice la base, gana la base y se corrige la documentación. Las tablas de caja son `sesiones_caja`, `movimientos_caja`, `custodias_efectivo`, `retiros_propietario`, `gastos` y `comprobantes_gasto`; las de venta son `ventas`, `pagos_venta` y `pedidos_borrador`.
 
 Frontend:
 
@@ -93,12 +93,14 @@ Frontend:
 - Lint y formato: `pnpm lint`, `pnpm format`
 - Build: `pnpm build:antd`
 
-## 7. Estado del repositorio (2026-12-07)
+## 7. Skills compartidas y herramientas
 
-- El HEAD del frontend (commit `a62216e`) contiene código de **otro proyecto** (jurados, rúbricas, `com.example.proyecto`). El frontend del restaurante está **sin commitear** en `frontend/apps/web-antd/src/` (`api/restaurante/`, `views/restaurante/`, `store/sesion.ts`, etc.). Antes de borrar o restaurar archivos de esa carpeta, pregunta.
-- `backend/src/main/resources/db/migration/V1__acceso_usuarios_roles_permisos.sql` aparece modificada sin commitear. Trátala como migración potencialmente ya aplicada: no la vuelvas a tocar. Ver skill de migraciones.
-- `docs/` menciona una migración `V13` y un `.env.produccion.example` que hoy no existen. Verifica antes de citarlos.
-- Hay archivos generados versionados (p. ej. `target/classes/application.properties`, `apps/web-antd/node_modules/.vite/`). No los incluyas en cambios de funcionalidad.
+La fuente única es `.agents/skills/<nombre>/SKILL.md`. Claude Code y OpenCode tienen enlaces relativos. Si el cliente no descubre skills, abre el archivo correspondiente directamente. Consulta `docs/agentes-y-mcp.md` para configuración, validación y límites.
+
+- Para varias capas usa `restaurante-feature-integral`. En una sola capa sigue la sección 5.
+- Por dominio usa el prefijo `restaurante-` con `seguridad`, `recetas`, `inventario`, `caja-revision`, `ventas-pagos`, `devoluciones` o `reportes`.
+- Para investigación usa `restaurante-diagnostico-incidentes`, `restaurante-auditoria`, `restaurante-base-datos`, `restaurante-integracion-api` o `restaurante-code-review` según la pregunta.
+- Verifica el estado actual con Git y Flyway. No asumas que un archivo sigue modificado o que una migración está libre por informes anteriores. Conserva los cambios ajenos y los archivos generados.
 
 ## 8. Convenciones de código y commits
 

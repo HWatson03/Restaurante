@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Concilia el efectivo del turno con ventas y reembolsos.",
+    "should_trigger": true
+  },
+  {
+    "query": "Comprueba un cierre con retiro posterior.",
+    "should_trigger": false
+  }
+]

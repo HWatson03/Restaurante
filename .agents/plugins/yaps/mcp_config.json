@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "db": {
+      "command": "bash",
+      "args": [
+        "${PLUGIN_ROOT}/../../../scripts/db/mcp-postgres.sh"
+      ]
+    },
+    "ops": {
+      "command": "bash",
+      "args": [
+        "${PLUGIN_ROOT}/../../../scripts/mcp/operaciones.sh"
+      ]
+    }
+  }
+}

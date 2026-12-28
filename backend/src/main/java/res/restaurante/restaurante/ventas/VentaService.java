@@ -1,6 +1,8 @@
 package res.restaurante.restaurante.ventas;
 
 import java.math.BigDecimal;
+import res.restaurante.restaurante.cocina.CocinaService;
+import res.restaurante.restaurante.cocina.CocinaDto.Pieza;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -71,6 +73,8 @@ public class VentaService {
     private final PedidoReservaRepository reservasPedido;
     private final PedidoOperacionRepository operaciones;
     private final VentaRepository ventas;
+    private final CocinaService cocina;
+    private final CorreccionPagoRepository correcciones;
     private final PagoVentaRepository pagos;
     private final ConsumoInternoRepository consumosInternos;
     private final MovimientoInventarioRepository movimientosInventario;
@@ -84,7 +88,9 @@ public class VentaService {
             PedidoBorradorRepository pedidos,PedidoLineaRepository lineas,PedidoReservaRepository reservasPedido,
             PedidoOperacionRepository operaciones,VentaRepository ventas,PagoVentaRepository pagos,
             ConsumoInternoRepository consumosInternos,MovimientoInventarioRepository movimientosInventario,
-            DevolucionRepository devoluciones,DevolucionLineaRepository lineasDevolucion){
+            DevolucionRepository devoluciones,DevolucionLineaRepository lineasDevolucion,CorreccionPagoRepository correcciones,CocinaService cocina){
+        this.cocina=cocina;
+        this.correcciones=correcciones;
         this.acceso=acceso;this.sucursales=sucursales;this.sesiones=sesiones;this.movimientosCaja=movimientosCaja;
         this.catalogo=catalogo;this.productos=productos;this.variantes=variantes;this.precios=precios;this.recetas=recetas;
         this.componentes=componentes;this.unidades=unidades;this.inventario=inventario;this.reservasInventario=reservasInventario;
@@ -151,7 +157,12 @@ public class VentaService {
         if(request==null)invalido("Solicitud de cobro obligatoria");
         pedidos.bloquearOperacion(orderId,branch);
         List<PagoNormalizado> payments=normalizarPagos(request.pagos());
-        String fingerprint=huella(orderId+"|"+payments.stream().map(p->p.metodo()+":"+p.monto().toPlainString()+":"+p.qrConfirmado()+":"+p.referencia()).reduce((a,b)->a+"|"+b).orElse(""));
+        BigDecimal cash=payments.stream().filter(p->p.metodo().equals("EFECTIVO")).map(PagoNormalizado::monto).reduce(BigDecimal.ZERO,BigDecimal::add);
+        BigDecimal recibido=validarRecibido(request.efectivoRecibido(),cash);
+        String nombre=CocinaService.texto(request.nombreReferencia(),60);
+        String despacho=nombre.isEmpty() && !request.paraLlevar() && request.idDespacho()==null && !request.tamanoConfirmado()
+                ? "" : huella(nombre+"|"+request.paraLlevar()+"|"+request.idDespacho()+"|"+request.tamanoConfirmado())+"|";
+        String fingerprint=huella(despacho+(request.efectivoRecibido()==null?"":"recibido="+recibido+"|")+orderId+"|"+payments.stream().map(p->p.metodo()+":"+p.monto().toPlainString()+":"+p.qrConfirmado()+":"+p.referencia()).reduce((a,b)->a+"|"+b).orElse(""));
         ventas.bloquearIdempotencia(branch,k);
         var repeated=ventas.findByIdSucursalAndClaveIdempotencia(branch,k);
         if(repeated.isPresent()){
@@ -172,14 +183,19 @@ public class VentaService {
         Map<Long,BigDecimal> expectedReservations=new HashMap<>();
         Map<Long,BigDecimal> expectedConsumption=new HashMap<>();
         List<InventarioDto.Movimiento> saleInventoryMovements=new ArrayList<>();
+        List<Pieza> piezas=new ArrayList<>();
         for(PedidoLinea item:orderLines){
+            var composicion=cocina.componentes(branch,item.getIdVarianteProducto());
+            for(Pieza p:composicion)piezas.add(new Pieza(p.idProducto(),p.tamano(),p.cantidad().multiply(item.getCantidad()),item.getIdPedidoLinea()));
             if(item.getIdRecetaVersion()==null){
+                if(!composicion.isEmpty())continue;
                 ProductoCatalogo product=productos.findByIdProductoAndIdSucursal(item.getIdProducto(),branch).orElseThrow();
                 if(Set.of("INSUMO","PRODUCTO").contains(product.getTipo())&&product.getIdUnidadBase()!=null){
                     expectedReservations.merge(product.getIdProducto(),item.getCantidad(),BigDecimal::add);
                     expectedConsumption.merge(product.getIdProducto(),item.getCantidad(),BigDecimal::add);
                 }
             }else for(ComponenteReceta component:componentes.findAllByIdRecetaVersionOrderByOrdenAsc(item.getIdRecetaVersion())){
+                if(composicion.stream().anyMatch(p->p.idProducto().equals(component.getIdProductoInsumo())))continue;
                 BigDecimal required=component.getCantidad().multiply(item.getCantidad()).stripTrailingZeros();
                 expectedReservations.merge(component.getIdProductoInsumo(),required,BigDecimal::add);
                 expectedConsumption.merge(component.getIdProductoInsumo(),required,BigDecimal::add);
@@ -210,10 +226,12 @@ public class VentaService {
         LocalDate businessDate=LocalDate.now(ZONA_JORNADA);pedidos.bloquearNumeroOrden(branch,businessDate);
         int orderNumber=pedidos.ultimaOrden(branch,businessDate)+1;
         res.restaurante.restaurante.ventas.entidad.Venta sale=ventas.saveAndFlush(new res.restaurante.restaurante.ventas.entidad.Venta(orderId,branch,session.getIdSesionCaja(),actor.userId(),businessDate,orderNumber,
-                order.getImporteTotal(),k,fingerprint));
+                order.getImporteTotal(),k,fingerprint,recibido));
+        sale.identificar(nombre,request.paraLlevar());
+        cocina.despachar(actor,branch,session.getIdSesionCaja(),sale.getIdVenta(),null,nombre,order.getCanal(),
+                request.paraLlevar(),piezas,request.idDespacho(),request.tamanoConfirmado());
         for(InventarioDto.Movimiento movement:saleInventoryMovements)movimientosInventario.findById(movement.idMovimientoInventario()).ifPresent(m->m.asociarVenta(sale.getIdVenta()));
         for(PagoNormalizado payment:payments)pagos.save(new PagoVenta(sale.getIdVenta(),payment.metodo(),payment.monto(),payment.qrConfirmado(),payment.referencia()));
-        BigDecimal cash=payments.stream().filter(p->p.metodo().equals("EFECTIVO")).map(PagoNormalizado::monto).reduce(BigDecimal.ZERO,BigDecimal::add);
         if(cash.signum()>0){
             movimientosCaja.saveAndFlush(new MovimientoCaja(session.getIdSesionCaja(),"VENTA",cash,
                     "Venta #"+orderNumber,"venta-"+sale.getIdVenta(),sale.getIdVenta()));
@@ -255,7 +273,7 @@ public class VentaService {
             ProductoCatalogo product=productos.findByIdProductoAndIdSucursal(item.idProducto(),branch).orElseThrow();if(!product.isPermiteDevolucion())conflicto("El producto no admite devoluciones según su política");
             String condition=item.condicion()==null?"":item.condicion().trim().toUpperCase();if(!Set.of("CERRADO","ABIERTO","PREPARADO").contains(condition))invalido("Condición debe ser CERRADO, ABIERTO o PREPARADO");
             if(condition.equals("ABIERTO"))conflicto("No se aceptan devoluciones de productos abiertos");
-            boolean restock=product.isPermiteReposicion()&&condition.equals("CERRADO");
+            boolean restock=product.isPermiteReposicion()&&condition.equals("CERRADO")&&!cocina.usaCocina(saleId,original.getIdPedidoLinea());
             if(restock&&(!product.getTipo().equals("PRODUCTO")||product.getIdUnidadBase()==null||original.getIdRecetaVersion()!=null))
                 conflicto("La reposición requiere un producto vendible directo, con unidad base y sin receta");
             BigDecimal amountBefore=devoluciones.importeDevueltoPorLinea(saleId,original.getIdPedidoLinea());
@@ -270,6 +288,8 @@ public class VentaService {
         res.restaurante.restaurante.ventas.entidad.Devolucion refund=devoluciones.saveAndFlush(new res.restaurante.restaurante.ventas.entidad.Devolucion(saleId,branch,session.getIdSesionCaja(),actor.userId(),total,reason,idempotency,fingerprint));
         for(LineaDevolucionPreparada item:prepared){
             res.restaurante.restaurante.ventas.entidad.DevolucionLinea refundLine=lineasDevolucion.saveAndFlush(new res.restaurante.restaurante.ventas.entidad.DevolucionLinea(refund.getIdDevolucion(),item.original().getIdPedidoLinea(),item.original().getIdProducto(),item.quantity(),item.amount(),item.condition(),item.restock()));
+            cocina.liberarDevueltas(branch,saleId,item.original().getIdPedidoLinea(),refundLine.getIdDevolucionLinea(),
+                    item.quantity(),item.original().getCantidad());
             if(item.restock())inventario.reponerProductoDevuelto(actor,branch,saleId,refund.getIdDevolucion(),refundLine.getIdDevolucionLinea(),item.original().getIdProducto(),item.quantity(),reason,"devolucion-"+refund.getIdDevolucion()+"-linea-"+refundLine.getIdDevolucionLinea());
         }
         lineasDevolucion.flush();MovimientoCaja cash=new MovimientoCaja(session.getIdSesionCaja(),"DEVOLUCION",total,"Devolución venta #"+sale.getNumeroOrden(),"devolucion-"+refund.getIdDevolucion());cash.vincularDevolucion(refund.getIdDevolucion());movimientosCaja.saveAndFlush(cash);
@@ -281,18 +301,44 @@ public class VentaService {
 
     @Transactional
     public VentaDto.ConsumoInterno consumoInterno(JwtUser actor,Long branch,ConsumoSolicitud request,String key){
+        return registrarConsumo(actor,branch,request,key,"");
+    }
+
+    @Transactional
+    public List<VentaDto.ConsumoInterno> consumoPedido(JwtUser actor,Long branch,List<ConsumoSolicitud> solicitudes,String key){
+        autorizar(actor,branch,"ventas.cobrar");
+        validarConsumos(solicitudes);
+        String k=clave(key);
+        if(k.length()>100)invalido("La clave supera los 100 caracteres");
+        String grupo=huella(actor.userId()+"|"+solicitudes);
+        List<VentaDto.ConsumoInterno> resultado=new ArrayList<>();
+        for(int i=0;i<solicitudes.size();i++){
+            String claveLinea="pedido-consumo-"+huella(k+"|"+i);
+            resultado.add(registrarConsumo(actor,branch,solicitudes.get(i),claveLinea,grupo));
+        }
+        return resultado;
+    }
+
+    private void validarConsumos(List<ConsumoSolicitud> solicitudes){
+        if(solicitudes==null || solicitudes.isEmpty() || solicitudes.size()>100)invalido("Indica entre 1 y 100 líneas");
+        for(var r:solicitudes)if(r==null || r.tipo()==null || !Set.of("DUENO","PERSONAL","CORTESIA").contains(r.tipo()))
+            invalido("Tipo de consumo de menú inválido");
+    }
+
+    private VentaDto.ConsumoInterno registrarConsumo(JwtUser actor,Long branch,ConsumoSolicitud request,String key,String grupo){
         autorizar(actor,branch,"ventas.cobrar");if(request==null)invalido("Solicitud de consumo obligatoria");
         String type=request.tipo()==null?"":request.tipo().trim().toUpperCase();
-        if(!Set.of("PERSONAL","CORTESIA","INSUMO").contains(type))invalido("Tipo debe ser PERSONAL, CORTESIA o INSUMO");
-        String beneficiary=textoOpcional(request.beneficiario(),120);if((!type.equals("INSUMO")&&(beneficiary==null||beneficiary.isBlank()))||(type.equals("INSUMO")&&beneficiary!=null))invalido("Beneficiario obligatorio solo para consumo de personal o cortesía");
+        if(!Set.of("PERSONAL","CORTESIA","INSUMO","DUENO").contains(type))invalido("Tipo debe ser PERSONAL, DUENO, CORTESIA o INSUMO");
+        String beneficiary=textoOpcional(request.beneficiario(),120);if((!type.equals("INSUMO")&&(beneficiary==null||beneficiary.isBlank()))||(type.equals("INSUMO")&&beneficiary!=null))invalido("Indica el beneficiario de personal, dueño o cortesía. Omítelo para insumos");
         if(request.idProducto()==null||request.idProducto()<=0||request.cantidad()==null||request.cantidad().signum()<=0||request.cantidad().scale()>6||request.cantidad().precision()>18)invalido("Producto y cantidad válida obligatorios");
         String reason=request.motivo()==null?"":request.motivo().trim();if(reason.isBlank()||reason.length()>240)invalido("Motivo obligatorio, máximo 240 caracteres");
-        String idempotency=clave(key);String fingerprint=huella(type+"|"+beneficiary+"|"+request.idProducto()+"|"+request.idVarianteProducto()+"|"+request.cantidad().stripTrailingZeros().toPlainString()+"|"+reason);
+        String idempotency=clave(key);String fingerprint=huella(grupo+type+"|"+beneficiary+"|"+request.idProducto()+"|"+request.idVarianteProducto()+"|"+request.cantidad().stripTrailingZeros().toPlainString()+"|"+reason);
         consumosInternos.bloquearIdempotencia(branch,idempotency);
         var previous=consumosInternos.findByIdSucursalAndClaveIdempotencia(branch,idempotency);
         if(previous.isPresent()){if(!previous.get().getHuellaContenido().equals(fingerprint))conflicto("Idempotency-Key usada con otros datos");return dtoConsumo(previous.get());}
         SesionCaja session=sesionAbierta(actor,branch,null);ProductoCatalogo product=productos.findByIdProductoAndIdSucursal(request.idProducto(),branch)
                 .filter(p->p.isActivo()&&!p.isArchivado()).orElseThrow(()->noEncontrado("Producto inexistente o inactivo"));
+        List<Pieza> piezas=new ArrayList<>();
         Long recipeId=null;List<InventarioDto.Movimiento> stockMovements;
         String reference="Consumo interno "+type+" "+idempotency;
         if("INSUMO".equals(product.getTipo())){
@@ -304,12 +350,29 @@ public class VentaService {
             if(request.idVarianteProducto()==null)invalido("Variante obligatoria para productos de menú");
             VarianteProducto variant=variantes.findByIdVarianteProductoAndIdProducto(request.idVarianteProducto(),product.getIdProducto()).filter(VarianteProducto::isActiva).orElseThrow(()->noEncontrado("Variante inexistente o inactiva"));
             RecetaVersion recipe=recetas.findFirstByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(product.getIdProducto(),variant.getIdVarianteProducto())
-                    .or(()->recetas.findFirstByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(product.getIdProducto(),null)).orElseThrow(()->noEncontrado("El producto no tiene una receta vigente"));
-            recipeId=recipe.getIdRecetaVersion();
-            stockMovements=inventario.consumirReceta(actor,branch,product.getIdProducto(),recipeId,request.cantidad(),reference,idempotency);
+                    .or(()->recetas.findFirstByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(product.getIdProducto(),null)).orElse(null);
+            var composicion=cocina.componentes(branch,variant.getIdVarianteProducto());
+            if(composicion.isEmpty() && recipe==null)throw noEncontrado("El producto no tiene una receta vigente");
+            if(!composicion.isEmpty() && request.cantidad().stripTrailingZeros().scale()>0)invalido("Indica platos completos");
+            for(Pieza p:composicion)piezas.add(new Pieza(p.idProducto(),p.tamano(),p.cantidad().multiply(request.cantidad())));
+            recipeId=recipe==null?null:recipe.getIdRecetaVersion();
+            stockMovements=new ArrayList<>();
+            if(recipeId!=null && composicion.isEmpty()){
+                stockMovements=inventario.consumirReceta(actor,branch,product.getIdProducto(),recipeId,request.cantidad(),reference,idempotency);
+            }else if(recipeId!=null){
+                Map<Long,BigDecimal> pendientes=new java.util.TreeMap<>();
+                for(var c:componentes.findAllByIdRecetaVersionOrderByOrdenAsc(recipeId)){
+                    if(composicion.stream().noneMatch(p->p.idProducto().equals(c.getIdProductoInsumo())))
+                        pendientes.merge(c.getIdProductoInsumo(),c.getCantidad().multiply(request.cantidad()).stripTrailingZeros(),BigDecimal::add);
+                }
+                for(var e:pendientes.entrySet())stockMovements.addAll(inventario.registrarConsumoInterno(actor,branch,e.getKey(),
+                        new InventarioDto.OperacionSolicitud(e.getValue(),reference,reason,idempotency)));
+            }
         }
         res.restaurante.restaurante.ventas.entidad.ConsumoInterno consumption=consumosInternos.saveAndFlush(new res.restaurante.restaurante.ventas.entidad.ConsumoInterno(branch,session.getIdSesionCaja(),actor.userId(),type,beneficiary,reason,
                 product.getIdProducto(),request.idVarianteProducto(),recipeId,request.cantidad(),reference,idempotency,fingerprint));
+        cocina.despachar(actor,branch,session.getIdSesionCaja(),null,consumption.getIdConsumoInterno(),beneficiary,
+                "SALON",false,piezas,null,false);
         for(InventarioDto.Movimiento movement:stockMovements)movimientosInventario.findById(movement.idMovimientoInventario()).ifPresent(m->m.asociarConsumoInterno(consumption.getIdConsumoInterno()));
         return dtoConsumo(consumption);
     }
@@ -373,12 +436,16 @@ public class VentaService {
         for(LineaPreparada row:prepared){PedidoLinea line=row.linea();PedidoLinea saved=lineas.save(new PedidoLinea(order.getIdPedido(),line.getIdProducto(),line.getIdVarianteProducto(),line.getNombreProducto(),line.getNombreVariante(),line.getCantidad(),line.getPrecioUnitario(),line.getImporteTotal(),line.getIdRecetaVersion()));total=total.add(saved.getImporteTotal());}
         Map<Long,BigDecimal> requirements=new HashMap<>();
         for(LineaPreparada row:prepared){Long recipeId=row.linea().getIdRecetaVersion();
+            var composicion=cocina.componentes(order.getIdSucursal(),row.linea().getIdVarianteProducto());
+            if(!composicion.isEmpty() && row.request().cantidad().stripTrailingZeros().scale()>0)invalido("Indica platos completos");
             if(recipeId==null){
+                if(!composicion.isEmpty())continue;
                 ProductoCatalogo item=productos.findByIdProductoAndIdSucursal(row.linea().getIdProducto(),order.getIdSucursal()).orElseThrow();
                 if(Set.of("INSUMO","PRODUCTO").contains(item.getTipo())&&item.getIdUnidadBase()!=null)requirements.merge(item.getIdProducto(),row.request().cantidad(),BigDecimal::add);
                 continue;
             }
             for(ComponenteReceta component:componentes.findAllByIdRecetaVersionOrderByOrdenAsc(recipeId)){
+                if(composicion.stream().anyMatch(p->p.idProducto().equals(component.getIdProductoInsumo())))continue;
                 BigDecimal need=component.getCantidad().multiply(row.request().cantidad()).stripTrailingZeros();
                 if(need.scale()>6||need.precision()>18)invalido("El consumo calculado supera la precisión admitida del inventario");
                 requirements.merge(component.getIdProductoInsumo(),need,BigDecimal::add);
@@ -414,11 +481,80 @@ public class VentaService {
             ReservaInventario current=reservasInventario.findById(r.getIdReservaInventario()).orElseThrow();return new Reserva(r.getIdProducto(),r.getCantidad(),current.getFechaExpiracion());}).toList();
         return new Pedido(order.getIdPedido(),order.getEstado(),order.getCanal(),order.getImporteTotal(),order.getFechaExpiracionReserva(),items,reserved);
     }
+    private BigDecimal validarRecibido(BigDecimal recibido,BigDecimal efectivo){
+        if(recibido==null)return efectivo.signum()>0?efectivo:null;
+        if(efectivo.signum()==0 || recibido.scale()>2 || recibido.precision()-recibido.scale()>16
+                || recibido.compareTo(efectivo)<0)invalido("Verifica el efectivo recibido y el importe a cubrir");
+        return recibido.setScale(2);
+    }
+
+    @Transactional(readOnly=true)
+    public List<VentaTurno> turno(JwtUser actor,Long branch){
+        autorizar(actor,branch,"ventas.consultar");
+        return sesiones.findFirstByIdSucursalAndEstado(branch,"ABIERTA")
+                .map(s->ventas.findByIdSucursalAndIdSesionCajaOrderByFechaCobroDesc(branch,s.getIdSesionCaja())
+                        .stream().map(v->new VentaTurno(v.getIdVenta(),v.getNumeroOrden(),v.getFechaCobro(),v.getImporteTotal())).toList())
+                .orElseGet(List::of);
+    }
+
+    @Transactional
+    public VentaDto.Venta corregirPago(JwtUser actor,Long branch,Long saleId,CorreccionSolicitud request,String key){
+        autorizar(actor,branch,"ventas.corregir_pago");
+        String k=clave(key);
+        if(k.length()>100)invalido("La clave supera los 100 caracteres");
+        if(request==null || request.metodo()==null || !Set.of("QR","EFECTIVO").contains(request.metodo())
+                || request.motivo()==null || request.motivo().isBlank() || request.motivo().trim().length()>240
+                || request.revisionPago()==null)invalido("Indica método, motivo y revisión de pago");
+        boolean qr=request.metodo().equals("QR");
+        if(qr && !Boolean.TRUE.equals(request.qrConfirmado()))invalido("Confirma la recepción del QR");
+        if(!qr && request.efectivoRecibido()==null)invalido("Indica el efectivo recibido");
+        String fingerprint=huella(saleId+"|"+actor.userId()+"|"+request.revisionPago()+"|"+request.metodo()
+                +"|"+request.efectivoRecibido()+"|"+request.qrConfirmado()+"|"+request.motivo().trim());
+        ventas.bloquearIdempotencia(branch,k);
+        var sale=ventas.bloquear(saleId,branch).orElseThrow(()->noEncontrado("Venta inexistente"));
+        var previa=correcciones.findByIdSucursalAndClaveIdempotencia(branch,k);
+        if(previa.isPresent()){
+            if(!previa.get().getHuella().equals(fingerprint))conflicto("Idempotency-Key usada con otros datos");
+            return dtoVenta(sale);
+        }
+        SesionCaja session=sesionAbierta(actor,branch,sale.getIdSesionCaja());
+        var actual=dtoVenta(sale);
+        if(!actual.revisionPago().equals(request.revisionPago()))conflicto("El pago cambió. Vuelve a consultar la venta");
+        String anterior=actual.pagos().size()==1?actual.pagos().getFirst().metodo():"MIXTO";
+        if(anterior.equals(request.metodo()))invalido("El pago ya tiene ese método");
+        BigDecimal efectivo=qr?BigDecimal.ZERO:sale.getImporteTotal();
+        BigDecimal recibido=validarRecibido(request.efectivoRecibido(),efectivo);
+        BigDecimal diferencia=efectivo.subtract(efectivo(actual.pagos()));
+        if(diferencia.signum()<0 && session.getFondoInicial().add(movimientosCaja.balance(session.getIdSesionCaja()))
+                .add(diferencia).signum()<0)conflicto("La corrección dejaría la caja con saldo negativo");
+        var correccion=correcciones.saveAndFlush(new CorreccionPago(sale,actor.userId(),anterior,request.metodo(),
+                recibido,request.motivo().trim(),k,fingerprint));
+        var movimiento=new MovimientoCaja(session.getIdSesionCaja(),qr?"PAGO_SALIDA":"PAGO_ENTRADA",diferencia.abs(),
+                "Corrección de pago #"+sale.getNumeroOrden(),"correccion-pago-"+correccion.getIdCorreccionPago());
+        movimiento.vincularCorreccion(correccion.getIdCorreccionPago());
+        movimientosCaja.saveAndFlush(movimiento);
+        return dtoVenta(sale);
+    }
+
+    private BigDecimal efectivo(List<Pago> pagosActuales){
+        return pagosActuales.stream().filter(p->p.metodo().equals("EFECTIVO")).map(Pago::monto)
+                .reduce(BigDecimal.ZERO,BigDecimal::add);
+    }
+
     private VentaDto.Venta dtoVenta(res.restaurante.restaurante.ventas.entidad.Venta sale){
         PedidoBorrador order=pedidos.findById(sale.getIdPedido()).orElseThrow();
         List<Linea> items=lineas.findAllByIdPedidoOrderByIdPedidoLineaAsc(order.getIdPedido()).stream().map(l->new Linea(l.getIdProducto(),l.getIdVarianteProducto(),l.getNombreProducto(),l.getNombreVariante(),l.getCantidad(),l.getPrecioUnitario(),l.getImporteTotal(),l.getIdRecetaVersion())).toList();
         List<Pago> tender=pagos.findAllByIdVentaOrderByIdPagoVentaAsc(sale.getIdVenta()).stream().map(p->new Pago(p.getMetodo(),p.getMonto(),p.isQrConfirmado(),p.getReferencia())).toList();
-        return new VentaDto.Venta(sale.getIdVenta(),sale.getIdPedido(),sale.getFechaOperativa(),sale.getNumeroOrden(),sale.getImporteTotal(),sale.getFechaCobro(),items,tender);
+        var ultima=correcciones.findFirstByIdVentaOrderByIdCorreccionPagoDesc(sale.getIdVenta());
+        BigDecimal recibido=sale.getEfectivoRecibido();
+        if(ultima.isPresent()){
+            var c=ultima.get();
+            tender=List.of(new Pago(c.getMetodo(),sale.getImporteTotal(),c.getMetodo().equals("QR"),null));
+            recibido=c.getEfectivoRecibido();
+        }
+        boolean abierta=sesiones.findById(sale.getIdSesionCaja()).map(s->s.getEstado().equals("ABIERTA")).orElse(false);
+        return new VentaDto.Venta(sale.getIdVenta(),sale.getIdPedido(),sale.getFechaOperativa(),sale.getNumeroOrden(),sale.getImporteTotal(),sale.getFechaCobro(),items,tender,
+                recibido,recibido==null?null:recibido.subtract(efectivo(tender)),ultima.map(CorreccionPago::getIdCorreccionPago).orElse(0L),abierta,sale.getNombreReferencia(),sale.isParaLlevar(),order.getCanal());
     }
     private void validarEditable(JwtUser actor,Long branch,PedidoBorrador order){
         if(!order.getIdUsuario().equals(actor.userId()))prohibido();

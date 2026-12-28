@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Contrato HTTP"
+  short_description: "Restaurante Yaps · Contrato HTTP"
+  default_prompt: "Usa $restaurante-integracion-api para esta tarea. Contrasta rutas dinámicas de inventario con OpenAPI."

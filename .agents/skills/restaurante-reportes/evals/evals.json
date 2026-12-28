@@ -1,0 +1,14 @@
+{
+  "skill_name": "restaurante-reportes",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "La exportación duplica ventas pagadas por dos medios.",
+      "expected_output": "Contrasta total sin paginar y exportado con idénticos filtros. Un conjunto vacío no acredita conciliación.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/reportes/ReportesService.java",
+        "backend/src/test/java/res/restaurante/restaurante/reportes/ReportesEtapa7IntegrationTest.java"
+      ]
+    }
+  ]
+}

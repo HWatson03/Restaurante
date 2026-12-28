@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Seguridad y permisos"
+  short_description: "Restaurante Yaps · Seguridad y permisos"
+  default_prompt: "Usa $restaurante-seguridad para esta tarea. ¿Por qué sigue funcionando un permiso revocado?"

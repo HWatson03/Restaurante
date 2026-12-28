@@ -26,7 +26,7 @@ public interface ReporteRepository extends JpaRepository<MovimientoInventario, L
           COALESCE(SUM(v.importe_total),0)-COALESCE(SUM(d.importe_total),0) AS neto,
           COALESCE(SUM(p.efectivo),0) AS efectivo,COALESCE(SUM(p.qr),0) AS qr,COALESCE(SUM(d.importe_total),0) AS reembolsado
         FROM ventas v LEFT JOIN (SELECT id_venta,SUM(importe_total) importe_total FROM devoluciones GROUP BY id_venta) d ON d.id_venta=v.id_venta
-        LEFT JOIN (SELECT id_venta,SUM(monto) FILTER(WHERE metodo='EFECTIVO') efectivo,SUM(monto) FILTER(WHERE metodo='QR') qr FROM pagos_venta GROUP BY id_venta) p ON p.id_venta=v.id_venta
+        LEFT JOIN (SELECT id_venta,SUM(monto) FILTER(WHERE metodo='EFECTIVO') efectivo,SUM(monto) FILTER(WHERE metodo='QR') qr FROM pagos_venta_vigentes GROUP BY id_venta) p ON p.id_venta=v.id_venta
         JOIN sesiones_caja s ON s.id_sesion_caja=v.id_sesion_caja
         WHERE v.id_sucursal=:branch AND v.fecha_operativa BETWEEN :fromDay AND :toDay
           AND (:session IS NULL OR v.id_sesion_caja=:session) AND (:owner IS NULL OR s.id_responsable=:owner)
@@ -34,7 +34,7 @@ public interface ReporteRepository extends JpaRepository<MovimientoInventario, L
         """, nativeQuery=true)
     List<VentaAgregada> ventas(@Param("branch") Long branch,@Param("fromDay") LocalDate from,@Param("toDay") LocalDate to,@Param("session") Long session,@Param("owner") Long owner);
 
-    @Query(value="SELECT p.metodo AS metodo,SUM(p.monto) AS monto FROM pagos_venta p JOIN ventas v ON v.id_venta=p.id_venta JOIN sesiones_caja s ON s.id_sesion_caja=v.id_sesion_caja WHERE v.id_sucursal=:branch AND v.fecha_operativa BETWEEN :fromDay AND :toDay AND (:session IS NULL OR v.id_sesion_caja=:session) AND (:owner IS NULL OR s.id_responsable=:owner) GROUP BY p.metodo ORDER BY p.metodo",nativeQuery=true)
+    @Query(value="SELECT p.metodo AS metodo,SUM(p.monto) AS monto FROM pagos_venta_vigentes p JOIN ventas v ON v.id_venta=p.id_venta JOIN sesiones_caja s ON s.id_sesion_caja=v.id_sesion_caja WHERE v.id_sucursal=:branch AND v.fecha_operativa BETWEEN :fromDay AND :toDay AND (:session IS NULL OR v.id_sesion_caja=:session) AND (:owner IS NULL OR s.id_responsable=:owner) GROUP BY p.metodo ORDER BY p.metodo",nativeQuery=true)
     List<PagoAgregado> pagos(@Param("branch") Long branch,@Param("fromDay") LocalDate from,@Param("toDay") LocalDate to,@Param("session") Long session,@Param("owner") Long owner);
 
     @Query("select g from Gasto g join SesionCaja s on s.idSesionCaja=g.idSesionCaja where g.idSucursal=:branch and g.fechaCreacion>=:from and g.fechaCreacion<:to and (:session is null or g.idSesionCaja=:session) and (:owner is null or s.idResponsable=:owner) order by g.fechaCreacion")
@@ -82,7 +82,7 @@ public interface ReporteRepository extends JpaRepository<MovimientoInventario, L
     @Query(value="""
         SELECT s.id_sesion_caja AS \"idSesionCaja\",s.id_responsable AS \"idResponsable\",s.fecha_apertura AS apertura,s.fecha_cierre AS cierre,
           s.fondo_inicial AS \"fondoInicial\",s.efectivo_esperado_cierre AS esperado,s.efectivo_contado_cierre AS contado,s.diferencia_cierre AS diferencia,
-          COALESCE(SUM(m.monto) FILTER(WHERE m.tipo='VENTA'),0) AS \"ventasEfectivo\",
+          COALESCE(SUM(CASE WHEN m.tipo='PAGO_SALIDA' THEN -m.monto ELSE m.monto END) FILTER(WHERE m.tipo IN ('VENTA','PAGO_ENTRADA','PAGO_SALIDA')),0) AS \"ventasEfectivo\",
           COALESCE(SUM(abs(m.monto)) FILTER(WHERE m.tipo='DEVOLUCION'),0) AS devoluciones,
           COALESCE(SUM(abs(m.monto)) FILTER(WHERE m.tipo='GASTO'),0) AS gastos,
           COALESCE(SUM(abs(m.monto)) FILTER(WHERE m.tipo IN ('RETIRO','RETIRO_CUSTODIA')),0) AS retiros

@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-backend-modulo",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Revisa la transacción del servicio Java.",
+      "expected_output": "Un fallo tras registrar el pago debe deshacer también la salida de inventario.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "query": "La exportación duplica ventas pagadas por dos medios.",
+    "should_trigger": true
+  },
+  {
+    "query": "Consulta las columnas de pedidos_borrador.",
+    "should_trigger": false
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-feature-integral",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Planifica un cambio de cobro con API y panel.",
+      "expected_output": "Aplica la [matriz de cierre](references/cierre.md). Un ajuste visual aislado corresponde a frontend-vben.",
+      "files": [
+        "docs/contratos-tecnicos-etapa-0.md"
+      ]
+    }
+  ]
+}

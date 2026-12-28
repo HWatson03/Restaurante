@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Ventas y pagos"
+  short_description: "Restaurante Yaps · Ventas y pagos"
+  default_prompt: "Usa $restaurante-ventas-pagos para esta tarea. Un cobro mixto se duplica tras un timeout."

@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-migraciones-flyway",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Planifica añadir una columna a inventario.",
+      "expected_output": "Ordena versiones numéricamente y verifica filas previas antes de exigir NOT NULL.",
+      "files": [
+        "backend/src/main/resources/db/migration"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "query": "¿Un cambio de receta modifica un pedido previo?",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa el diff sin modificar archivos.",
+    "should_trigger": false
+  }
+]

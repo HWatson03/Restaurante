@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-verificacion",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Selecciona las pruebas para este cambio Vue.",
+      "expected_output": "Separa lectura estática, ejecución real y comandos reservados al usuario.",
+      "files": [
+        "AGENTS.md"
+      ]
+    }
+  ]
+}

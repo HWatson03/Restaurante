@@ -1,0 +1,10 @@
+[
+  {
+    "query": "¿Qué falta para cerrar la etapa 8?",
+    "should_trigger": true
+  },
+  {
+    "query": "Planifica un cambio de cobro con API y panel.",
+    "should_trigger": false
+  }
+]

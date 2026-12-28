@@ -3,8 +3,17 @@
     "restaurante-db": {
       "type": "stdio",
       "command": "bash",
-      "args": ["scripts/db/mcp-postgres.sh"],
+      "args": [
+        "scripts/db/mcp-postgres.sh"
+      ],
       "env": {}
+    },
+    "restaurante-operaciones": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "scripts/mcp/operaciones.sh"
+      ]
     }
   }
 }

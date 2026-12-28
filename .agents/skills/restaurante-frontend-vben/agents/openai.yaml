@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Panel Vue y Vben"
+  short_description: "Diseño UI/UX e integración con Vue, Vben y Ant Design Vue"
+  default_prompt: "Usa $restaurante-frontend-vben para esta tarea. Revisa el diseño móvil y los permisos del listado de productos."

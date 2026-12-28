@@ -357,6 +357,12 @@ public class InventarioService {
         return movimientos.findAllByIdSucursalAndIdProductoOrderByFechaCreacionDesc(branch,product,PageRequest.of(page,size)).getContent().stream().map(this::dto).toList();
     }
 
+    @Transactional
+    public List<Movimiento> prepararPiezas(JwtUser actor, Long branch, Long product, OperacionSolicitud request) {
+        autorizar(actor,branch,"cocina.preparar");
+        return consumir(actor,branch,product,request,"PREPARACION");
+    }
+
     private List<Movimiento> consumir(JwtUser actor,Long branch,Long product,OperacionSolicitud req,String type) {
         ProductoCatalogo p=insumo(branch,product); validarCantidad(p,req.cantidad()); String key=clave(req.claveIdempotencia());
         lotes.bloquearArticulo(branch,product);

@@ -13,6 +13,7 @@ public interface VentaRepository extends JpaRepository<Venta,Long> {
     Integer bloquearIdempotencia(@Param("branch") Long branch,@Param("key") String key);
     Optional<Venta> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
     Optional<Venta> findByIdPedido(Long order);
+    java.util.List<Venta> findByIdSucursalAndIdSesionCajaOrderByFechaCobroDesc(Long branch,Long session);
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select v from Venta v where v.idVenta=:sale and v.idSucursal=:branch")
     Optional<Venta> bloquear(@Param("sale") Long sale,@Param("branch") Long branch);
 }

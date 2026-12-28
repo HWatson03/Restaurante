@@ -1,0 +1,10 @@
+[
+  {
+    "query": "El disponible disminuye dos veces al cobrar.",
+    "should_trigger": true
+  },
+  {
+    "query": "El cobro devuelve 409 tras perder conexión.",
+    "should_trigger": false
+  }
+]

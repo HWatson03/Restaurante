@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Planifica un cambio de cobro con API y panel.",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa la devolución de una bebida cerrada pagada por QR.",
+    "should_trigger": false
+  }
+]

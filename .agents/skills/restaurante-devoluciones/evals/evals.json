@@ -1,0 +1,14 @@
+{
+  "skill_name": "restaurante-devoluciones",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Revisa la devolución de una bebida cerrada pagada por QR.",
+      "expected_output": "Comprueba efectivo para reembolsar incluso QR. No repongas ingredientes preparados. Revertir exige efectivo recuperado o nunca entregado y stock suficiente.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java",
+        "backend/src/test/java/res/restaurante/restaurante/ventas/VentaEtapa5IntegrationTest.java"
+      ]
+    }
+  ]
+}

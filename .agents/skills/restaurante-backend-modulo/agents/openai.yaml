@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Backend Spring Boot"
+  short_description: "Restaurante Yaps · Backend Spring Boot"
+  default_prompt: "Usa $restaurante-backend-modulo para esta tarea. Revisa la transacción del servicio Java."

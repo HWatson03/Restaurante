@@ -1,0 +1,12 @@
+[mcp_servers.restaurante_db]
+command = "bash"
+args = ["scripts/db/mcp-postgres.sh"]
+disabled_tools = ["postgres_mcp_modify", "postgres_mcp_bulk_load_csv", "postgres_mcp_add_connection", "postgres_mcp_remove_connection"]
+
+[mcp_servers.restaurante_operaciones]
+command = "bash"
+args = ["scripts/mcp/operaciones.sh"]
+
+[mcp_servers.codebase-memory-mcp]
+command = "codebase-memory-mcp"
+enabled = false

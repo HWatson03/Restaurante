@@ -1,0 +1,14 @@
+{
+  "skill_name": "restaurante-recetas",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "¿Un cambio de receta modifica un pedido previo?",
+      "expected_output": "Evita doble descuento de insumos preparados. Solicita rendimientos ausentes y deja extras y sustituciones sujetos a la pregunta 12.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/catalogo/RecetaService.java",
+        "backend/src/test/java/res/restaurante/restaurante/catalogo/CatalogoEtapa2IntegrationTest.java"
+      ]
+    }
+  ]
+}

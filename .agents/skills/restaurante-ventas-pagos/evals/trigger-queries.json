@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Un cobro mixto se duplica tras un timeout.",
+    "should_trigger": true
+  },
+  {
+    "query": "Concilia el efectivo del turno con ventas y reembolsos.",
+    "should_trigger": false
+  }
+]

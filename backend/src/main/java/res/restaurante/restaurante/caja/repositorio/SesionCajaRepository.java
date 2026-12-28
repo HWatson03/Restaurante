@@ -18,5 +18,8 @@ public interface SesionCajaRepository extends JpaRepository<SesionCaja,Long> {
     Integer bloquearOperacion(@Param("id") Long id);
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select s from SesionCaja s where s.idSesionCaja=:id and s.idSucursal=:branch")
     Optional<SesionCaja> bloquearPorId(@Param("id") Long id,@Param("branch") Long branch);
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value="UPDATE despachos_cocina SET cancelado=now() WHERE id_sesion_caja=:session AND id_sucursal=:branch AND id_venta IS NULL AND id_consumo_interno IS NULL AND cancelado IS NULL AND entregado IS NULL",nativeQuery=true)
+    int liberarPendientes(@Param("session") Long session,@Param("branch") Long branch);
     List<SesionCaja> findAllByIdSucursalOrderByFechaAperturaDesc(Long branch);
 }

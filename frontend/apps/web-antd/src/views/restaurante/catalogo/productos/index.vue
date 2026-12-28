@@ -29,6 +29,7 @@ import {
   intentar,
   requerir,
 } from '#/utils/restaurante';
+import { nombreVariante } from '#/utils/venta';
 
 defineOptions({ name: 'CatalogoProductos' });
 
@@ -213,9 +214,17 @@ async function archivar(producto: api.Producto) {
 
 const drawer = ref(false);
 const productoVariantes = ref<api.Producto | null>(null);
+const canalesPrecio: api.CanalPrecio[] = ['SALON', 'DELIVERY'];
 const nuevaVariante = ref('');
+const tamano = ref('');
+const preciosPendientes = reactive<Record<string, null | number>>({});
+const guardandoPrecio = ref(false);
+const nombreCompleto = computed(() => nombreVariante(nuevaVariante.value, tamano.value));
 
 function abrirVariantes(producto: api.Producto) {
+  nuevaVariante.value = '';
+  tamano.value = '';
+  for (const clave of Object.keys(preciosPendientes)) delete preciosPendientes[clave];
   productoVariantes.value = producto;
   drawer.value = true;
 }
@@ -245,7 +254,7 @@ async function agregarVariante() {
     api.crearVariante(
       requerir(productoVariantes.value).idProducto,
       requerir(sesion.idSucursal),
-      nuevaVariante.value.trim(),
+      nombreCompleto.value,
     ),
   );
   if (res) {
@@ -278,30 +287,24 @@ function aNumero(valor: unknown): null | number {
     : Number(valor);
 }
 
-async function fijarPrecio(
-  variante: api.Variante,
-  canal: api.CanalPrecio,
-  importe: null | number,
-) {
-  if (
-    !productoVariantes.value ||
-    sesion.idSucursal === null ||
-    importe === null
-  )
-    return;
-  if (
-    await ejecutar(() =>
-      api.fijarPrecio(
-        requerir(productoVariantes.value).idProducto,
-        variante.idVarianteProducto,
-        requerir(sesion.idSucursal),
-        canal,
-        importe,
-      ),
-    )
-  ) {
-    message.success('Precio actualizado');
-    await recargarProducto();
+async function fijarPrecio(variante: api.Variante, canal: api.CanalPrecio) {
+  const clave = variante.idVarianteProducto + canal;
+  const importe = preciosPendientes[clave];
+  const producto = productoVariantes.value;
+  const sucursal = sesion.idSucursal;
+  if (!producto || sucursal === null || importe == null || guardandoPrecio.value) return;
+  guardandoPrecio.value = true;
+  try {
+    const ok = await ejecutar(() => api.fijarPrecio(
+      producto.idProducto, variante.idVarianteProducto, sucursal, canal, importe,
+    ));
+    if (ok && sucursal === sesion.idSucursal && producto === productoVariantes.value) {
+      delete preciosPendientes[clave];
+      message.success('Precio actualizado');
+      await recargarProducto();
+    }
+  } finally {
+    guardandoPrecio.value = false;
   }
 }
 
@@ -522,17 +525,22 @@ Permite reposición
       width="640"
     >
       <Space direction="vertical" :size="16" style="width: 100%">
-        <Space v-if="puedeEditar">
-          <Input
-            v-model:value="nuevaVariante"
-            placeholder="Nombre de la variante (p. ej. Grande)"
-            :maxlength="100"
-            style="width: 280px"
-          />
-          <Button type="primary" @click="agregarVariante">
-Agregar variante
-</Button>
-        </Space>
+        <div v-if="puedeEditar" class="space-y-3">
+          <p>Crea una variante por combinación y asigna sus precios abajo.</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label>Presa o variante
+              <Input v-model:value="nuevaVariante" placeholder="Ej. Pecho" :maxlength="100" />
+            </label>
+            <label>Tamaño opcional
+              <Input v-model:value="tamano" placeholder="Ej. Grande" :maxlength="96" />
+            </label>
+          </div>
+          <Button type="primary" :disabled="!nuevaVariante.trim() || nombreCompleto.length > 100" @click="agregarVariante">
+            Agregar variante
+          </Button>
+          <span class="ml-2">{{ nombreCompleto }}</span>
+          <p v-if="nombreCompleto.length > 100">Usa hasta 100 caracteres en total.</p>
+        </div>
 
         <Card
           v-for="variante in productoVariantes?.variantes ?? []"
@@ -562,28 +570,21 @@ Agregar variante
             </Space>
           </template>
           <Space wrap>
-            <label>
-              Salón (Bs)
-              <InputNumber
-                :value="variante.precioSalon ?? undefined"
-                :min="0"
-                :precision="2"
-                :disabled="!puedePrecios"
-                style="width: 150px"
-                @change="(v) => fijarPrecio(variante, 'SALON', aNumero(v))"
-              />
-            </label>
-            <label>
-              Delivery (Bs)
-              <InputNumber
-                :value="variante.precioDelivery ?? undefined"
-                :min="0"
-                :precision="2"
-                :disabled="!puedePrecios"
-                style="width: 150px"
-                @change="(v) => fijarPrecio(variante, 'DELIVERY', aNumero(v))"
-              />
-            </label>
+            <div v-for="canalPrecio in canalesPrecio" :key="canalPrecio">
+              <label>
+                {{ canalPrecio === 'SALON' ? 'Salón' : 'Delivery' }} (Bs)
+                <InputNumber
+                  :value="(preciosPendientes[variante.idVarianteProducto + canalPrecio] ?? (canalPrecio === 'SALON' ? variante.precioSalon : variante.precioDelivery)) ?? undefined"
+                  :min="0"
+                  :precision="2"
+                  :disabled="!puedePrecios || guardandoPrecio"
+                  style="width: 110px"
+                  @change="(v) => preciosPendientes[variante.idVarianteProducto + canalPrecio] = aNumero(v)"
+                  @press-enter="fijarPrecio(variante, canalPrecio)"
+                />
+              </label>
+              <Button v-if="puedePrecios" type="link" :disabled="guardandoPrecio || preciosPendientes[variante.idVarianteProducto + canalPrecio] == null" @click="fijarPrecio(variante, canalPrecio)">Guardar</Button>
+            </div>
           </Space>
         </Card>
         <span v-if="!productoVariantes?.variantes?.length" class="text-gray-400">Este producto aún no tiene variantes.</span>

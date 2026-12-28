@@ -1,0 +1,30 @@
+[
+  {
+    "query": "Ajusta el estado de carga del formulario Vue.",
+    "should_trigger": true
+  },
+  {
+    "query": "¿Por qué sigue funcionando un permiso revocado?",
+    "should_trigger": false
+  },
+  {
+    "query": "Mejora el listado de productos en móvil y conserva los filtros al volver del detalle.",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa el modal de edición de productos para teclado y errores de validación.",
+    "should_trigger": true
+  },
+  {
+    "query": "Adapta el cobro para pantalla táctil y contempla que se pierda la respuesta.",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa la legibilidad del inventario en tema oscuro.",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa únicamente la migración Flyway de productos.",
+    "should_trigger": false
+  }
+]

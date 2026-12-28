@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-diagnostico-incidentes",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "El cobro devuelve 409 tras perder conexión.",
+      "expected_output": "No repitas cobros para reproducir. Distingue conexión fallida de cero filas y causa demostrada de hipótesis pendiente.",
+      "files": [
+        "backend/openapi/openapi.yaml"
+      ]
+    }
+  ]
+}

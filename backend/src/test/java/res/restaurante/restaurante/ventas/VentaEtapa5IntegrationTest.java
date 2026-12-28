@@ -3,6 +3,9 @@ package res.restaurante.restaurante.ventas;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
+import res.restaurante.restaurante.cocina.CocinaService;
+import res.restaurante.restaurante.cocina.CocinaDto.Operacion;
+import res.restaurante.restaurante.cocina.CocinaDto.Pieza;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -35,8 +38,143 @@ class VentaEtapa5IntegrationTest {
     @Autowired RecetaService recetas;
     @Autowired InventarioService inventario;
     @Autowired CajaService caja;
+    @Autowired CocinaService cocina;
 
     @AfterEach void clearSecurity(){SecurityContextHolder.clearContext();}
+
+    private Long insumoPieza(Fixture f,Long unidad,String nombre){
+        return jdbc.queryForObject("""
+            INSERT INTO productos_catalogo(id_sucursal,id_unidad_base,nombre,tipo)
+            VALUES (?,?,?,'INSUMO') RETURNING id_producto
+            """,Long.class,f.branch(),unidad,nombre);
+    }
+
+    @Test
+    void despieceReservaCobroEntregaYSobrantes(){
+        Fixture f=fixture();
+        var unidad=catalogo.crearUnidad(f.actor(),f.branch(),new CatalogoDto.UnidadSolicitud("Pieza","pz","UNIDAD",0));
+        Long pollo=insumoPieza(f,unidad.idUnidadMedida(),"Pollo entero");
+        Long ala=insumoPieza(f,unidad.idUnidadMedida(),"Ala");
+        Long milanesa=insumoPieza(f,unidad.idUnidadMedida(),"Milanesa");
+        inventario.registrarEntrada(f.actor(),f.branch(),pollo,lote("1","ingreso-pollo"),false);
+        inventario.registrarEntrada(f.actor(),f.branch(),f.ingredient(),lote("50","ingreso-harina"),false);
+        var session=caja.abrir(f.actor(),f.branch(),BigDecimal.ZERO,null,null);
+        var dos=BigDecimal.valueOf(2);
+        var despiece=new Operacion(null,null,null,null,pollo,null,BigDecimal.ONE,null,null,null,null,null,
+                List.of(new Pieza(ala,"",dos),new Pieza(milanesa,"",BigDecimal.ONE)));
+        var hecho=cocina.registrar(f.actor(),f.branch(),"despiece",despiece,"desp");
+        assertEquals(hecho,cocina.registrar(f.actor(),f.branch(),"despiece",despiece,"desp"));
+        assertEquals(0,inventario.saldo(f.actor(),f.branch(),pollo).saldoFisico().signum());
+        assertEquals(0,BigDecimal.ONE.compareTo(inventario.saldo(f.actor(),f.branch(),milanesa).saldoFisico()));
+        cocina.registrar(f.actor(),f.branch(),"composicion",new Operacion(null,null,null,f.variant(),null,null,
+                null,null,null,null,null,null,List.of(new Pieza(ala,"Grande",BigDecimal.ONE))),"compo");
+        cocina.registrar(f.actor(),f.branch(),"tanda",new Operacion(null,null,null,null,null,null,null,null,null,
+                null,null,null,List.of(new Pieza(ala,"",dos))),"tanda");
+        var estado=cocina.estado(f.actor(),f.branch());
+        Long tanda=(Long)estado.existencias().getFirst().get("id_tanda");
+        var r=new Operacion(null,null,null,null,null,"López",null,null,null,null,"SALON",true,
+                List.of(new Pieza(ala,"",BigDecimal.ONE)));
+        var reserva=cocina.registrar(f.actor(),f.branch(),"reserva",r,"reserva");
+        cocina.registrar(f.actor(),f.branch(),"reserva",r,"reserva2");
+        assertThrows(ResponseStatusException.class,()->cocina.registrar(f.actor(),f.branch(),"reserva",r,"exceso"));
+        var pedido=crearPedido(f,"pedido",BigDecimal.ONE);
+        var pagos=List.of(new PagoSolicitud("EFECTIVO",BigDecimal.TEN,false,null));
+        assertThrows(ResponseStatusException.class,()->ventas.cobrar(f.actor(),f.branch(),pedido.idPedido(),
+                new CobroSolicitud(pagos,null,"López",true,reserva.idDespacho(),false),"sin-confirmar"));
+        var venta=ventas.cobrar(f.actor(),f.branch(),pedido.idPedido(),
+                new CobroSolicitud(pagos,null,"López",true,reserva.idDespacho(),true),"confirmada");
+        assertEquals("López",ventas.venta(f.actor(),f.branch(),venta.idVenta()).nombreReferencia());
+        assertEquals(0,inventario.saldo(f.actor(),f.branch(),ala).saldoFisico().signum());
+        assertEquals(0,new BigDecimal("45").compareTo(inventario.saldo(f.actor(),f.branch(),f.ingredient()).saldoFisico()));
+        Long pagado=jdbc.queryForObject("SELECT id_despacho FROM despachos_cocina WHERE id_venta=?",Long.class,venta.idVenta());
+        var entrega=new Operacion(null,null,pagado,null,null,null,null,null,null,null,null,null,null);
+        assertThrows(ResponseStatusException.class,()->cocina.registrar(f.actor(),f.branch(),"entregar",entrega,"entrega"));
+        cocina.registrar(f.actor(),f.branch(),"lista",new Operacion(tanda,null,null,null,null,null,null,null,null,null,null,null,null),"lista");
+        cocina.registrar(f.actor(),f.branch(),"entregar",entrega,"entrega");
+        caja.cerrar(f.actor(),f.branch(),session.idSesion(),BigDecimal.TEN,null);
+        var fin=cocina.estado(f.actor(),f.branch());
+        assertTrue(fin.pendientes().isEmpty());
+        assertEquals(Boolean.TRUE,fin.existencias().getFirst().get("revisar"));
+        assertEquals(0,BigDecimal.ONE.compareTo((BigDecimal)fin.existencias().getFirst().get("libres")));
+    }
+
+    @Test
+    void pedidoDelDuenoSinCobroNoDuplicaConsumo(){
+        Fixture f=fixture();
+        inventario.registrarEntrada(f.actor(),f.branch(),f.ingredient(),lote("100","harina"),false);
+        var cajaActual=caja.abrir(f.actor(),f.branch(),BigDecimal.ZERO,null,null);
+        var platos=List.of(new ConsumoSolicitud("DUENO","Dueño",f.product(),f.variant(),new BigDecimal("15"),"Almuerzo"));
+        var consumos=ventas.consumoPedido(f.actor(),f.branch(),platos,"pedido-dueno");
+        assertEquals(consumos.getFirst().idConsumoInterno(),
+                ventas.consumoPedido(f.actor(),f.branch(),platos,"pedido-dueno").getFirst().idConsumoInterno());
+        assertEquals(0,new BigDecimal("25").compareTo(inventario.saldo(f.actor(),f.branch(),f.ingredient()).saldoFisico()));
+        assertEquals(0,caja.obtener(f.actor(),f.branch(),cajaActual.idSesion()).efectivoEsperado().signum());
+        assertTrue(ventas.turno(f.actor(),f.branch()).isEmpty());
+    }
+
+    @Test
+    void dosReservasNoCompartenLaUltimaPieza() throws Exception {
+        Fixture f=fixture();
+        Long unidad=catalogo.crearUnidad(f.actor(),f.branch(),new CatalogoDto.UnidadSolicitud("Pieza","pz","UNIDAD",0)).idUnidadMedida();
+        Long ala=insumoPieza(f,unidad,"Ala");
+        caja.abrir(f.actor(),f.branch(),BigDecimal.ZERO,null,null);
+        var piezas=List.of(new Pieza(ala,"",BigDecimal.ONE));
+        cocina.registrar(f.actor(),f.branch(),"ingreso",new Operacion(null,null,null,null,null,null,null,null,
+                "Ingreso del dueño",null,null,null,piezas),"ingreso");
+        var r=new Operacion(null,null,null,null,null,null,null,null,null,null,"SALON",false,piezas);
+        CountDownLatch inicio=new CountDownLatch(1);
+        Callable<Integer> reservar=()->{
+            inicio.await();
+            try{
+                cocina.registrar(f.actor(),f.branch(),"reserva",r,UUID.randomUUID().toString());
+                return 1;
+            }catch(ResponseStatusException e){
+                assertEquals(409,e.getStatusCode().value());
+                return 0;
+            }
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var primera=pool.submit(reservar);
+            var segunda=pool.submit(reservar);
+            inicio.countDown();
+            assertEquals(1,primera.get()+segunda.get());
+        }
+    }
+
+    @Test
+    void cambioCorreccionesYReintentosRespetanElTurno(){
+        Fixture f=fixture();
+        inventario.registrarEntrada(f.actor(),f.branch(),f.ingredient(),lote("100.000","stock-"+f.suffix()),true);
+        var session=caja.abrir(f.actor(),f.branch(),new BigDecimal("10.00"),null,null);
+        var order=crearPedido(f,"pedido-"+f.suffix(),new BigDecimal("2.000"));
+        var pagos=List.of(new PagoSolicitud("EFECTIVO",new BigDecimal("5.00"),false,null),
+                new PagoSolicitud("QR",new BigDecimal("15.00"),true,null));
+        String clave="pago-"+f.suffix();
+        assertThrows(ResponseStatusException.class,()->ventas.cobrar(f.actor(),f.branch(),order.idPedido(),
+                new CobroSolicitud(pagos,new BigDecimal("4.99")),clave));
+        var venta=ventas.cobrar(f.actor(),f.branch(),order.idPedido(),new CobroSolicitud(pagos,new BigDecimal("50")),clave);
+        assertEquals(new BigDecimal("45.00"),venta.cambio());
+        assertThrows(ResponseStatusException.class,()->ventas.cobrar(f.actor(),f.branch(),order.idPedido(),
+                new CobroSolicitud(pagos,new BigDecimal("51")),clave));
+        var qr=new CorreccionSolicitud("QR",null,true,"Transferencia verificada",venta.revisionPago());
+        String claveQr="qr-"+f.suffix();
+        var corregida=ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),qr,claveQr);
+        assertNull(corregida.cambio());
+        assertEquals(corregida.revisionPago(),ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),qr,claveQr).revisionPago());
+        assertEquals(new BigDecimal("10.00"),caja.resumen(f.actor(),f.branch(),session.idSesion()).efectivoEsperado());
+        var efectivo=new CorreccionSolicitud("EFECTIVO",new BigDecimal("100"),false,"Error de registro",corregida.revisionPago());
+        assertThrows(ResponseStatusException.class,()->ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),efectivo,claveQr));
+        var finalizada=ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),efectivo,"ef-"+f.suffix());
+        assertEquals(new BigDecimal("80.00"),ventas.venta(f.actor(),f.branch(),venta.idVenta()).cambio());
+        assertThrows(ResponseStatusException.class,()->ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),qr,"vieja-"+f.suffix()));
+        assertEquals(new BigDecimal("30.00"),caja.resumen(f.actor(),f.branch(),session.idSesion()).efectivoEsperado());
+        assertEquals(1,ventas.turno(f.actor(),f.branch()).size());
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pagos_venta WHERE id_venta=?",Integer.class,venta.idVenta()));
+        assertEquals(0,new BigDecimal("90").compareTo(inventario.saldo(f.actor(),f.branch(),f.ingredient()).saldoFisico()));
+        caja.cerrar(f.actor(),f.branch(),session.idSesion(),new BigDecimal("30.00"),null);
+        assertThrows(ResponseStatusException.class,()->ventas.corregirPago(f.actor(),f.branch(),venta.idVenta(),
+                new CorreccionSolicitud("QR",null,true,"Turno cerrado",finalizada.revisionPago()),"cerrada-"+f.suffix()));
+    }
 
     @Test
     void cobroMixtoConservaRecetaConsumeReservaYRegistraSoloEfectivoEnCaja(){

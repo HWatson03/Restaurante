@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-base-datos",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Consulta las columnas de pedidos_borrador.",
+      "expected_output": "Verifica current_database() y usa el connectionId devuelto. Distingue conexión fallida de cero resultados.",
+      "files": [
+        "scripts/db/psql.sh"
+      ]
+    }
+  ]
+}

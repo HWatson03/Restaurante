@@ -1,0 +1,13 @@
+{
+  "skill_name": "restaurante-code-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Revisa el diff sin modificar archivos.",
+      "expected_output": "Informa archivo, línea, condición e impacto por gravedad. Separa problemas previos y riesgos sin cobertura. Revisar no autoriza editar.",
+      "files": [
+        "AGENTS.md"
+      ]
+    }
+  ]
+}

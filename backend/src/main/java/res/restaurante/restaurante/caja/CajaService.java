@@ -72,7 +72,7 @@ public class CajaService {
         BigDecimal esperado=s.getEstado().equals("ABIERTA")?s.getFondoInicial().add(movimientos.balance(id)):s.getEfectivoEsperadoCierre();
         List<PagoMetodo> pagos=movimientos.pagosPorMetodo(id).stream().map(row->new PagoMetodo((String)row[0],decimal(row[1]))).toList();
         return new Resumen(id,s.getEstado(),s.getFondoInicial(),
-                totales.getOrDefault("VENTA",BigDecimal.ZERO.setScale(2)),
+                totales.getOrDefault("VENTA",BigDecimal.ZERO.setScale(2)).add(totales.getOrDefault("PAGO_ENTRADA",BigDecimal.ZERO)).subtract(totales.getOrDefault("PAGO_SALIDA",BigDecimal.ZERO)),
                 totales.getOrDefault("DEVOLUCION",BigDecimal.ZERO.setScale(2)),
                 totales.getOrDefault("DEPOSITO",BigDecimal.ZERO.setScale(2)).add(totales.getOrDefault("AJUSTE_CUSTODIA",BigDecimal.ZERO.setScale(2))),
                 totales.getOrDefault("RETIRO",BigDecimal.ZERO.setScale(2)),
@@ -93,6 +93,7 @@ public class CajaService {
         if(difference.signum()!=0&&why==null)invalido("El motivo es obligatorio cuando el efectivo contado difiere del esperado");
         if(ajena&&why==null)invalido("El motivo es obligatorio al cerrar una caja ajena");
         if(counted.signum()>0){String custodyKey="cierre-custodia-"+id;if(movimientos.existsByIdSesionCajaAndIdempotencyKey(id,custodyKey))conflicto("Ya existe custodia registrada para el cierre");MovimientoCaja source=movimientos.saveAndFlush(new MovimientoCaja(id,"RETIRO_CUSTODIA",counted.setScale(2),"Efectivo contado al cierre",custodyKey));custodias.save(new CustodiaEfectivo(id,source.getIdMovimientoCaja(),counted.setScale(2)));}
+        sesiones.liberarPendientes(id,branch);
         s.cerrar(expected,counted.setScale(2),actor.userId(),why);
         return dto(s);
     }

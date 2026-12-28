@@ -1,0 +1,14 @@
+{
+  "skill_name": "restaurante-caja-revision",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Comprueba un cierre con retiro posterior.",
+      "expected_output": "Prueba dos aperturas concurrentes y compara custodia pendiente con la apertura siguiente.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/caja/CajaService.java",
+        "backend/src/test/java/res/restaurante/restaurante/caja/CajaEtapa4IntegrationTest.java"
+      ]
+    }
+  ]
+}

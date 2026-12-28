@@ -1,0 +1,10 @@
+[
+  {
+    "query": "¿Por qué sigue funcionando un permiso revocado?",
+    "should_trigger": true
+  },
+  {
+    "query": "La exportación duplica ventas pagadas por dos medios.",
+    "should_trigger": false
+  }
+]

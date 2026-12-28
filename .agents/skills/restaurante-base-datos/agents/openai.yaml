@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · PostgreSQL local"
+  short_description: "Restaurante Yaps · PostgreSQL local"
+  default_prompt: "Usa $restaurante-base-datos para esta tarea. Consulta las columnas de pedidos_borrador."

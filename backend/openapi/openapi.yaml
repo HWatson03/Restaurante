@@ -1000,6 +1000,58 @@ paths:
             schema: { $ref: '#/components/schemas/PreparacionInventario' }
       responses:
         '201': { description: Consumo de preparación registrado por insumo }
+  /cocina/sucursales/{idSucursal}:
+    get:
+      summary: Consultar piezas libres y comprometidas, pedidos, composición y controles de cocina
+      description: Requiere cocina.consultar. Plantillas para quien configura o registra despieces. Informes con reportes.consultar.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Estado actual de la sucursal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstadoCocina' }
+        '403': { description: Permiso insuficiente }
+        '404': { description: Sucursal inexistente }
+  /cocina/sucursales/{idSucursal}/{accion}:
+    post:
+      summary: Registrar una operación de cocina sin duplicar movimientos
+      description: |
+        plantilla guarda el rendimiento unitario por nombre. despiece requiere inventario.entradas, descuenta pollos enteros y da entrada a las cantidades reales.
+        composicion define las piezas por variante o combo. Una lista vacía desvincula la variante.
+        tanda consume insumos. lista confirma la tanda completa. clasificar asigna tamaños a piezas libres.
+        ingreso registra piezas ya preparadas de origen externo. conteo requiere motivo y saldo esperado.
+        reserva aparta piezas sin cobro. cancelar libera las reservas sin pago. entregar exige pago y preparación completa.
+        Requiere el permiso de configuración, preparación, conciliación o despacho según la operación.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - in: path
+          name: accion
+          required: true
+          schema: { type: string, enum: [plantilla, despiece, composicion, tanda, lista, clasificar, ingreso, conteo, reserva, cancelar, entregar] }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OperacionCocina' }
+      responses:
+        '200':
+          description: Operación confirmada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  idOperacion: { type: integer, format: int64 }
+                  idDespacho: { type: [integer, 'null'], format: int64 }
+        '400': { description: Cantidades o datos inválidos }
+        '403': { description: Permiso insuficiente }
+        '404': { description: Registro inexistente en esta sucursal }
+        '409': { description: Conflicto de existencias, turno, estado o clave }
   /ventas/sucursales/{idSucursal}/pedidos:
     post:
       summary: Crear un borrador y reservar inventario durante diez minutos
@@ -1049,7 +1101,46 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CobroPedido' }
-      responses: { '201': { description: Venta creada; solo el pago en efectivo entra a caja }, '409': { description: Reserva vencida o pedido ya cobrado } }
+      responses: { '201': { description: Venta creada, content: { application/json: { schema: { $ref: '#/components/schemas/VentaConfirmada' } } } }, '409': { description: Reserva vencida o pedido ya cobrado } }
+  /ventas/sucursales/{idSucursal}/ventas/turno:
+    get:
+      summary: Listar ventas de la caja abierta por fecha descendente
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Lista vacía cuando no hay caja abierta
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/VentaTurno' } }
+  /ventas/sucursales/{idSucursal}/ventas/{idVenta}/correcciones-pago:
+    post:
+      summary: Corregir el pago completo en la caja de origen abierta con ventas.corregir_pago
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [metodo, motivo, revisionPago]
+              properties:
+                metodo: { type: string, enum: [EFECTIVO, QR] }
+                motivo: { type: string, minLength: 1, maxLength: 240 }
+                revisionPago: { type: integer, format: int64, minimum: 0 }
+                efectivoRecibido: { type: number, multipleOf: 0.01, description: Obligatorio solo en efectivo }
+                qrConfirmado: { type: boolean, description: Debe ser verdadero para QR }
+      responses:
+        '200': { description: Venta actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/VentaConfirmada' } } } }
+        '400': { description: Datos de pago inválidos }
+        '403': { description: Permiso insuficiente }
+        '404': { description: Venta inexistente }
+        '409': { description: Caja cerrada o saldo insuficiente o revisión obsoleta o clave reutilizada }
   /ventas/sucursales/{idSucursal}/ventas/{idVenta}:
     get:
       summary: Consultar venta con líneas y pagos
@@ -1057,7 +1148,7 @@ paths:
       parameters:
         - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
         - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
-      responses: { '200': { description: Venta } }
+      responses: { '200': { description: Venta, content: { application/json: { schema: { $ref: '#/components/schemas/VentaConfirmada' } } } } }
   /ventas/sucursales/{idSucursal}/ventas/{idVenta}/devoluciones:
     post:
       summary: Registrar devolución parcial en efectivo dentro de la caja de origen
@@ -1082,12 +1173,34 @@ paths:
       responses: { '200': { description: Devolución } }
   /ventas/sucursales/{idSucursal}/ventas/{idVenta}/comprobante:
     get:
-      summary: Descargar comprobante interno de venta en texto
+      summary: Ficha del cliente con pagos vigentes y efectivo recibido y cambio cuando corresponda
       security: [{ bearerAuth: [] }]
       parameters:
         - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
         - { in: path, name: idVenta, required: true, schema: { type: integer, format: int64 } }
       responses: { '200': { description: Archivo text/plain descargable } }
+  /ventas/sucursales/{idSucursal}/consumos-internos/pedido:
+    post:
+      summary: Registrar en una transacción los platos del dueño, personal o cortesía sin recaudar dinero
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items:
+                allOf:
+                  - { $ref: '#/components/schemas/ConsumoInternoSolicitud' }
+                  - { type: object, properties: { tipo: { enum: [DUENO, PERSONAL, CORTESIA] } } }
+      responses:
+        '201': { description: Consumos registrados en orden de entrada }
+        '409': { description: Saldo insuficiente o clave reutilizada }
   /ventas/sucursales/{idSucursal}/consumos-internos:
     post:
       summary: Registrar consumo de personal, cortesía o insumo sin generar una venta
@@ -1134,10 +1247,105 @@ components:
         idProducto: { type: integer, format: int64 }
         idVarianteProducto: { type: integer, format: int64 }
         cantidad: { type: number, exclusiveMinimum: 0 }
+    OperacionCocina:
+      type: object
+      properties:
+        idProducto: { type: integer, format: int64, description: Pollo entero de origen }
+        idVarianteProducto: { type: integer, format: int64 }
+        idDespacho: { type: integer, format: int64 }
+        idTanda: { type: integer, format: int64 }
+        idPieza: { type: integer, format: int64 }
+        nombre: { type: string, maxLength: 80, description: Plantilla o distintivo de reserva de hasta 60 caracteres }
+        cantidad: { type: integer, minimum: 0 }
+        esperado: { type: integer, minimum: 0 }
+        motivo: { type: string, maxLength: 240 }
+        minutos: { type: integer, minimum: 1 }
+        canal: { type: string, enum: [SALON, DELIVERY] }
+        paraLlevar: { type: boolean }
+        piezas:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [idProducto, cantidad]
+            properties:
+              idProducto: { type: integer, format: int64 }
+              cantidad: { type: integer, minimum: 1 }
+              tamano: { type: string, maxLength: 60 }
+    EstadoCocina:
+      type: object
+      properties:
+        articulos: { type: array, items: { type: integer, format: int64 } }
+        existencias:
+          type: array
+          items:
+            type: object
+            properties:
+              id_pieza: { type: integer }
+              id_tanda: { type: integer }
+              id_producto: { type: integer }
+              nombre: { type: string }
+              tamano: { type: string }
+              libres: { type: integer }
+              reservadas: { type: integer }
+              revisar: { type: boolean }
+              inicio: { type: string, format: date-time }
+              lista: { type: [string, 'null'], format: date-time }
+              estimada: { type: [string, 'null'], format: date-time }
+        pendientes:
+          type: array
+          items:
+            type: object
+            properties:
+              id_despacho: { type: integer }
+              nombre_referencia: { type: string }
+              para_llevar: { type: boolean }
+              canal: { type: string }
+              id_venta: { type: [integer, 'null'] }
+              numero_orden: { type: [integer, 'null'] }
+              id_producto: { type: integer }
+              id_tanda: { type: integer }
+              nombre: { type: string }
+              tamano: { type: string }
+              cantidad: { type: integer }
+              lista: { type: [string, 'null'], format: date-time }
+              creado: { type: string, format: date-time }
+        composicion: { type: array, items: { type: object, required: [id_producto, id_variante_producto, tamano, cantidad, nombre] } }
+        plantillas: { type: array, items: { type: object, required: [nombre, origen, id_producto, cantidad] } }
+        movimientos: { type: array, items: { type: object, required: [tipo, fecha_creacion, id_usuario, detalle] } }
+        consumos: { type: array, items: { type: object, required: [tipo, nombre, cantidad] } }
+    VentaTurno:
+      type: object
+      properties:
+        idVenta: { type: integer, format: int64 }
+        numeroOrden: { type: integer }
+        fechaCobro: { type: string, format: date-time }
+        importeTotal: { type: number }
+    VentaConfirmada:
+      allOf:
+        - { $ref: '#/components/schemas/VentaTurno' }
+        - type: object
+          properties:
+            idPedido: { type: integer, format: int64 }
+            fechaOperativa: { type: string, format: date }
+            cajaAbierta: { type: boolean }
+            revisionPago: { type: integer, format: int64 }
+            nombreReferencia: { type: [string, 'null'] }
+            paraLlevar: { type: boolean }
+            canal: { type: string, enum: [SALON, DELIVERY] }
+            efectivoRecibido: { type: [number, 'null'] }
+            cambio: { type: [number, 'null'] }
+            lineas: { type: array, items: { type: object } }
+            pagos: { type: array, items: { $ref: '#/components/schemas/PagoVentaSolicitud' } }
     CobroPedido:
       type: object
       required: [pagos]
       properties:
+        nombreReferencia: { type: string, maxLength: 60 }
+        paraLlevar: { type: boolean, default: false }
+        idDespacho: { type: integer, format: int64, description: Reserva pendiente a convertir en venta }
+        tamanoConfirmado: { type: boolean, default: false, description: Cocina confirmó los tamaños en preparación }
+        efectivoRecibido: { type: number, multipleOf: 0.01, description: Si se omite se asume efectivo exacto. Omitir en QR puro. }
         pagos: { type: array, minItems: 1, maxItems: 2, items: { $ref: '#/components/schemas/PagoVentaSolicitud' } }
     PagoVentaSolicitud:
       type: object
@@ -1165,7 +1373,7 @@ components:
       type: object
       required: [tipo, idProducto, cantidad, motivo]
       properties:
-        tipo: { type: string, enum: [PERSONAL, CORTESIA, INSUMO] }
+        tipo: { type: string, enum: [PERSONAL, DUENO, CORTESIA, INSUMO] }
         beneficiario: { type: string, maxLength: 120 }
         idProducto: { type: integer, format: int64 }
         idVarianteProducto: { type: integer, format: int64 }

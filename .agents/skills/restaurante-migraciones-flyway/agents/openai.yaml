@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Migraciones Flyway"
+  short_description: "Restaurante Yaps · Migraciones Flyway"
+  default_prompt: "Usa $restaurante-migraciones-flyway para esta tarea. Planifica añadir una columna a inventario."

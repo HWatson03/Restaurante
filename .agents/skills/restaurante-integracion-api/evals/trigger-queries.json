@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Contrasta rutas dinámicas de inventario con OpenAPI.",
+    "should_trigger": true
+  },
+  {
+    "query": "Un cobro mixto se duplica tras un timeout.",
+    "should_trigger": false
+  }
+]

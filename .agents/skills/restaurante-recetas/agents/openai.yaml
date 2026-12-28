@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Recetas versionadas"
+  short_description: "Restaurante Yaps · Recetas versionadas"
+  default_prompt: "Usa $restaurante-recetas para esta tarea. ¿Un cambio de receta modifica un pedido previo?"

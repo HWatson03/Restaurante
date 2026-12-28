@@ -7,7 +7,7 @@ import { requestClient } from '#/api/request';
 
 export type CanalVenta = 'DELIVERY' | 'SALON';
 export type MetodoPago = 'EFECTIVO' | 'QR';
-export type TipoConsumo = 'CORTESIA' | 'INSUMO' | 'PERSONAL';
+export type TipoConsumo = 'CORTESIA' | 'DUENO' | 'INSUMO' | 'PERSONAL';
 
 export interface LineaPedido {
   cantidad: number;
@@ -44,6 +44,13 @@ export interface PagoVenta {
 }
 
 export interface Venta {
+  nombreReferencia: null | string;
+  paraLlevar: boolean;
+  canal: CanalVenta;
+  cajaAbierta: boolean;
+  cambio: null | number;
+  efectivoRecibido: null | number;
+  revisionPago: number;
   fechaCobro: string;
   fechaOperativa: string;
   idPedido: number;
@@ -80,8 +87,8 @@ export interface Devolucion {
   motivo: string;
 }
 
-const cabecera = () => ({
-  headers: { 'Idempotency-Key': crypto.randomUUID() },
+const cabecera = (clave: string = crypto.randomUUID()) => ({
+  headers: { 'Idempotency-Key': clave },
 });
 
 const base = (idSucursal: number) => `/v1/ventas/sucursales/${idSucursal}`;
@@ -120,11 +127,19 @@ export const cobrarPedido = (
     qrConfirmado?: boolean;
     referencia?: string;
   }[],
+  efectivoRecibido: number | undefined,
+  clave: string,
+  despacho: {
+    idDespacho?: number;
+    nombreReferencia: string;
+    paraLlevar: boolean;
+    tamanoConfirmado: boolean;
+  },
 ) =>
   requestClient.post<Venta>(
     `${base(idSucursal)}/pedidos/${idPedido}/cobrar`,
-    { pagos },
-    cabecera(),
+    { ...despacho, efectivoRecibido, pagos },
+    cabecera(clave),
   );
 
 export const obtenerVenta = (idSucursal: number, idVenta: number) =>
@@ -159,11 +174,12 @@ export const registrarConsumoInterno = (
     motivo: string;
     tipo: TipoConsumo;
   },
+  clave: string,
 ) =>
   requestClient.post<ConsumoInterno>(
     `${base(idSucursal)}/consumos-internos`,
     body,
-    cabecera(),
+    cabecera(clave),
   );
 
 /** Comprobante de la venta en texto plano (`text/plain`). */
@@ -174,3 +190,31 @@ export const comprobanteVenta = (idSucursal: number, idVenta: number) =>
       responseType: 'text',
     },
   );
+
+export type VentaTurno = Pick<Venta, 'fechaCobro' | 'idVenta' | 'importeTotal' | 'numeroOrden'>;
+
+export const ventasTurno = (idSucursal: number) =>
+  requestClient.get<VentaTurno[]>(`${base(idSucursal)}/ventas/turno`);
+
+export const corregirPago = (
+  idSucursal: number,
+  idVenta: number,
+  datos: {
+    efectivoRecibido?: number;
+    metodo: MetodoPago;
+    motivo: string;
+    qrConfirmado: boolean;
+    revisionPago: number;
+  },
+  clave: string,
+) => requestClient.post<Venta>(
+  `${base(idSucursal)}/ventas/${idVenta}/correcciones-pago`, datos, cabecera(clave),
+);
+
+export const consumoPedido = (
+  idSucursal: number,
+  lineas: (LineaPedido & {beneficiario:string; motivo:string; tipo:TipoConsumo})[],
+  clave: string,
+) => requestClient.post<ConsumoInterno[]>(
+  `${base(idSucursal)}/consumos-internos/pedido`,lineas,cabecera(clave),
+);

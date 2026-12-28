@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Planifica añadir una columna a inventario.",
+    "should_trigger": true
+  },
+  {
+    "query": "El disponible disminuye dos veces al cobrar.",
+    "should_trigger": false
+  }
+]

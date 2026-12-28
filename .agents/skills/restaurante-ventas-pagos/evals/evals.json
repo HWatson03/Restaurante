@@ -1,0 +1,14 @@
+{
+  "skill_name": "restaurante-ventas-pagos",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Un cobro mixto se duplica tras un timeout.",
+      "expected_output": "El efectivo del cajón excluye QR. Dos reintentos idénticos dejan una sola venta y consumo. Comprueba también reserva vencida y clave con contenido distinto.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java",
+        "backend/src/test/java/res/restaurante/restaurante/ventas/VentaEtapa5IntegrationTest.java"
+      ]
+    }
+  ]
+}

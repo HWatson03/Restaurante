@@ -18,6 +18,8 @@ public class MovimientoCaja extends AuditableEntity {
     @Column(name="id_gasto") private Long idGasto;
     @Column(name="id_venta") private Long idVenta;
     @Column(name="id_devolucion") private Long idDevolucion;
+    @Column(name="id_correccion_pago") private Long idCorreccionPago;
+    public void vincularCorreccion(Long idCorreccion){idCorreccionPago=idCorreccion;}
     @Column(nullable=false) private boolean archivado=false;
     public void archivar(){archivado=true;}
     public MovimientoCaja(Long session,String type,BigDecimal amount,String reference,String key){idSesionCaja=session;tipo=type;monto=amount;referencia=reference;idempotencyKey=key;}

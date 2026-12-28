@@ -1,0 +1,10 @@
+[
+  {
+    "query": "El cobro devuelve 409 tras perder conexión.",
+    "should_trigger": true
+  },
+  {
+    "query": "¿Qué falta para cerrar la etapa 8?",
+    "should_trigger": false
+  }
+]

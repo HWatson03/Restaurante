@@ -1,6 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["AGENTS.md"],
+  "instructions": [
+    "AGENTS.md"
+  ],
   "permission": {
     "read": {
       "*": "allow",
@@ -24,9 +26,9 @@
       "git log*": "allow",
       "git show*": "allow",
       "ls*": "allow",
-      "./backend/mvnw -o -q -f backend/pom.xml -DskipTests compile": "allow",
+      "./backend/mvnw -o -q -f backend/pom.xml -DskipTests compile": "deny",
       "pnpm exec vitest run*": "allow",
-      "pnpm --filter @vben/web-antd typecheck": "allow",
+      "pnpm --filter @vben/web-antd typecheck": "deny",
       "pnpm lint": "allow",
       "git commit*": "ask",
       "git push*": "deny",
@@ -39,7 +41,7 @@
       "sudo*": "deny",
       "scripts/db/backup.sh": "allow",
       "scripts/db/estado.sh": "allow",
-      "scripts/verificar.sh*": "allow",
+      "scripts/verificar.sh*": "deny",
       "scripts/db/crear-base-pruebas.sh*": "ask",
       "scripts/db/psql.sh*": "ask"
     },
@@ -52,8 +54,26 @@
   "mcp": {
     "restaurante_db": {
       "type": "local",
-      "command": ["bash", "scripts/db/mcp-postgres.sh"],
+      "command": [
+        "bash",
+        "scripts/db/mcp-postgres.sh"
+      ],
       "enabled": true
+    },
+    "restaurante_operaciones": {
+      "type": "local",
+      "command": [
+        "bash",
+        "scripts/mcp/operaciones.sh"
+      ],
+      "enabled": true
+    },
+    "codebase-memory-mcp": {
+      "type": "local",
+      "command": [
+        "codebase-memory-mcp"
+      ],
+      "enabled": false
     }
   }
 }

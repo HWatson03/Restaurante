@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Diagnóstico de incidentes"
+  short_description: "Restaurante Yaps · Diagnóstico de incidentes"
+  default_prompt: "Usa $restaurante-diagnostico-incidentes para esta tarea. El cobro devuelve 409 tras perder conexión."

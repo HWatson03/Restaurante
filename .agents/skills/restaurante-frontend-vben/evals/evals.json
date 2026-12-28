@@ -1,0 +1,45 @@
+{
+  "skill_name": "restaurante-frontend-vben",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Ajusta el estado de carga del formulario Vue.",
+      "expected_output": "Descarta respuestas tardías al cambiar sucursal y conserva la clave al reintentar el mismo cobro.",
+      "files": [
+        "frontend/apps/web-antd/src/api/restaurante/ventas.ts"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Mejora el listado de productos en móvil y conserva los filtros al volver del detalle.",
+      "expected_output": "Barra adaptable, acciones autorizadas accesibles, desplazamiento limitado a la tabla y recuperación de filtros y página en la misma sucursal.",
+      "files": [
+        "frontend/apps/web-antd/src/views/restaurante/catalogo/productos/index.vue"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Revisa el modal de edición de productos para teclado y errores de validación.",
+      "expected_output": "Confirma descarte con cambios, conserva valores ante errores, controla el foco y evita doble envío con Enter.",
+      "files": [
+        "frontend/apps/web-antd/src/views/restaurante/catalogo/productos/index.vue"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Adapta el cobro para pantalla táctil y contempla que se pierda la respuesta.",
+      "expected_output": "Mantiene accesible el pedido, bloquea doble toque, reutiliza la clave para el mismo intento y distingue cobro confirmado de recarga fallida.",
+      "files": [
+        "frontend/apps/web-antd/src/views/restaurante/ventas/index.vue"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Revisa la legibilidad del inventario en tema oscuro.",
+      "expected_output": "Verifica contraste, unidades, estados con texto y distinción entre cero y ausencia. Separa observación visual de revisión estática.",
+      "files": [
+        "frontend/apps/web-antd/src/views/restaurante/inventario/index.vue"
+      ]
+    }
+  ]
+}

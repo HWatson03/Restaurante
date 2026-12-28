@@ -1,0 +1,10 @@
+[
+  {
+    "query": "Consulta las columnas de pedidos_borrador.",
+    "should_trigger": true
+  },
+  {
+    "query": "Planifica añadir una columna a inventario.",
+    "should_trigger": false
+  }
+]
