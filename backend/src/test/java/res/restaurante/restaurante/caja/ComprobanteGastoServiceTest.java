@@ -17,7 +17,7 @@ class ComprobanteGastoServiceTest {
     @Test
     void convierteImagenAWebpEnElRuntimeActual() throws Exception {
         BufferedImage image=new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB);
-        byte[] encoded=ComprobanteGastoService.codificarWebp(image);
+        byte[] encoded=ProcesadorImagenComprobante.codificarWebp(image);
         assertTrue(encoded.length>12);
         assertEquals("RIFF",new String(encoded,0,4,java.nio.charset.StandardCharsets.US_ASCII));
         assertEquals("WEBP",new String(encoded,8,4,java.nio.charset.StandardCharsets.US_ASCII));

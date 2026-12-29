@@ -1,7 +1,12 @@
 package res.restaurante.restaurante.ventas.entidad;
 
-import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.Instant;
+
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,6 +23,10 @@ public class CorreccionPago {
     @Column(name="motivo") private String motivo;
     @Column(name="clave_idempotencia") private String claveIdempotencia;
     @Column(name="huella") private String huella;
+
+    @Generated(event = EventType.INSERT)
+    @Column(name = "fecha_creacion", nullable = false, insertable = false, updatable = false)
+    private Instant fechaCreacion;
 
     public CorreccionPago(Venta venta, Long actor, String anterior, String nuevo, BigDecimal recibido,
                           String motivo, String clave, String huella) {

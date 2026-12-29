@@ -33,9 +33,12 @@ import {
   nombresSonValidos,
   telefonoEsValido,
 } from '#/utils/persona-validacion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
 defineOptions({ name: 'AdminUsuarios' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeAdministrar = computed(() => sesion.tiene('usuarios.administrar'));
@@ -532,7 +535,8 @@ onMounted(() => {
 
     <!-- Alta de usuario -->
     <Modal
-      v-model:open="modalAlta"
+      :open="pestanaActiva && modalAlta"
+      @update:open="modalAlta = $event"
       title="Nuevo usuario"
       :confirm-loading="guardando"
       ok-text="Crear usuario"
@@ -603,7 +607,8 @@ onMounted(() => {
 
     <!-- Contraseña temporal -->
     <Modal
-      v-model:open="modalPassword"
+      :open="pestanaActiva && modalPassword"
+      @update:open="modalPassword = $event"
       :title="`Contraseña temporal · ${usuarioPassword?.nombreUsuario ?? ''}`"
       ok-text="Asignar"
       cancel-text="Cancelar"
@@ -622,7 +627,8 @@ onMounted(() => {
 
     <!-- Sucursales, roles y permisos -->
     <Drawer
-      v-model:open="drawerSucursales"
+      :open="pestanaActiva && drawerSucursales"
+      @update:open="drawerSucursales = $event"
       :title="`Sucursales y permisos · ${usuarioSel?.nombreUsuario ?? ''}`"
       width="760"
     >

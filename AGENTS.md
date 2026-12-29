@@ -12,6 +12,7 @@ Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio d
 ## 2. Líneas rojas (no negociables)
 
 - **Migraciones Flyway:** nunca edites una migración existente. Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-migraciones-flyway`.
+- **Consultas:** usa SQL nativo de PostgreSQL en repositorios (`@Query(value = ..., nativeQuery = true)` o JDBC). Prohibido JPQL/HQL. Se permiten CRUD y métodos derivados de Spring Data.
 - **Esquema solo por Flyway:** prohibido `ddl-auto` distinto de `validate` y crear tablas desde JPA.
 - **Dinero y cantidades:** `BigDecimal` siempre. Nunca `float` ni `double`. Redondeo `HALF_UP` solo en el total de línea o venta.
 - **Identificadores:** entidades con `Long idXxx` específico (`idSucursal`, `idVenta`), nunca un campo genérico `id`. Columnas `snake_case` con prefijo `id_` y mapeo explícito con `@Column(name = ...)` / `@JoinColumn(name = ...)`.

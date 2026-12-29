@@ -1,18 +1,13 @@
 package res.restaurante.restaurante.config.logo;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import java.util.Iterator;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
 import org.springframework.web.server.ResponseStatusException;
 import res.restaurante.restaurante.config.api.IdempotenciaApi;
 
@@ -29,22 +24,22 @@ public class LogoRestauranteService {
     }
 
     @Transactional
-    public void guardar(MultipartFile archivo, String clave) {
+    public void guardar(ArchivoEntrada archivo, String clave) {
         String key = clave(clave);
-        if (archivo == null || archivo.isEmpty() || archivo.getSize() > MAX_BYTES)
+        if (archivo == null || archivo.tamano() <= 0 || archivo.tamano() > MAX_BYTES)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El logo debe ocupar entre 1 byte y 2 MB");
         byte[] bytes;
-        try { bytes = archivo.getBytes(); }
+        try { bytes = archivo.leer(); }
         catch (IOException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer el logo"); }
-        Imagen imagen = validar(bytes);
+        var imagen = ProcesadorLogo.validar(bytes);
         String huella = hash(bytes);
         LogoRestaurante actual = logos.findFirstBySingletonTrue().orElse(null);
         if (actual != null && actual.getClaveIdempotencia().equals(key)) {
             if (!actual.getHuellaIdempotencia().equals(huella)) throw new ResponseStatusException(HttpStatus.CONFLICT, "La clave idempotente ya se usó con otro contenido");
             return;
         }
-        if (actual == null) logos.save(new LogoRestaurante(bytes, imagen.mime, imagen.ancho, imagen.alto, key, huella));
-        else actual.reemplazar(bytes, imagen.mime, imagen.ancho, imagen.alto, key, huella);
+        if (actual == null) logos.save(new LogoRestaurante(bytes, imagen.mime(), imagen.ancho(), imagen.alto(), key, huella));
+        else actual.reemplazar(bytes, imagen.mime(), imagen.ancho(), imagen.alto(), key, huella);
     }
 
     @Transactional
@@ -68,22 +63,5 @@ public class LogoRestauranteService {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
         catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
-    private static Imagen validar(byte[] bytes) {
-        try (ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-            if (stream == null) throw new IOException();
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) throw new IOException();
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(stream, true, true);
-                String formato = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
-                String mime = switch (formato) { case "jpeg", "jpg" -> "image/jpeg"; case "png" -> "image/png"; default -> null; };
-                int ancho = reader.getWidth(0), alto = reader.getHeight(0);
-                if (mime == null || ancho < 1 || alto < 1 || ancho > 10000 || alto > 10000 || (long) ancho * alto > 20_000_000 || reader.read(0) == null) throw new IOException();
-                return new Imagen(mime, ancho, alto);
-            } finally { reader.dispose(); }
-        } catch (IOException | RuntimeException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo debe ser una imagen PNG o JPEG válida"); }
-    }
-    private record Imagen(String mime, int ancho, int alto) { }
     public record Contenido(String tipoContenido, byte[] bytes) { }
 }

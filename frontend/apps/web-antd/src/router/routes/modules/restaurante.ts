@@ -29,6 +29,7 @@ const administracion: RouteRecordRaw = {
       meta: {
         authority: ['usuarios.consultar'],
         icon: 'lucide:users',
+        keepAlive: true,
         title: 'Usuarios',
       },
       name: 'AdminUsuarios',
@@ -40,6 +41,7 @@ const administracion: RouteRecordRaw = {
       meta: {
         authority: ['roles.administrar'],
         icon: 'lucide:key-round',
+        keepAlive: true,
         title: 'Roles y permisos',
       },
       name: 'AdminRoles',
@@ -51,6 +53,7 @@ const administracion: RouteRecordRaw = {
       meta: {
         authority: ['sucursales.administrar'],
         icon: 'lucide:store',
+        keepAlive: true,
         title: 'Sucursales',
       },
       name: 'AdminSucursales',
@@ -61,6 +64,7 @@ const administracion: RouteRecordRaw = {
       meta: {
         authority: ['restaurante.logo.administrar'],
         icon: 'lucide:image',
+        keepAlive: true,
         title: 'Logo del restaurante',
       },
       name: 'AdminLogo',
@@ -92,6 +96,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['menu.consultar'],
         icon: 'lucide:utensils',
+        keepAlive: true,
         title: 'Productos y menú',
       },
       name: 'CatalogoProductos',
@@ -103,6 +108,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['catalogos.consultar'],
         icon: 'lucide:tags',
+        keepAlive: true,
         title: 'Categorías',
       },
       name: 'CatalogoCategorias',
@@ -114,6 +120,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['proveedores.administrar', 'catalogos.consultar'],
         icon: 'lucide:truck',
+        keepAlive: true,
         title: 'Proveedores',
       },
       name: 'CatalogoProveedores',
@@ -125,6 +132,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['unidades.administrar', 'catalogos.consultar'],
         icon: 'lucide:ruler',
+        keepAlive: true,
         title: 'Unidades de medida',
       },
       name: 'CatalogoUnidades',
@@ -136,6 +144,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['recetas.consultar'],
         icon: 'lucide:chef-hat',
+        keepAlive: true,
         title: 'Recetas',
       },
       name: 'CatalogoRecetas',
@@ -147,6 +156,7 @@ const catalogo: RouteRecordRaw = {
       meta: {
         authority: ['menu.editar'],
         icon: 'lucide:file-spreadsheet',
+        keepAlive: true,
         title: 'Importar Excel',
       },
       name: 'CatalogoImportacion',
@@ -158,7 +168,12 @@ const catalogo: RouteRecordRaw = {
 const restauranteRutas: RouteRecordRaw[] = [
   {
     component: () => import('#/views/restaurante/inicio/index.vue'),
-    meta: { icon: 'lucide:layout-dashboard', order: 0, title: 'Inicio' },
+    meta: {
+      icon: 'lucide:layout-dashboard',
+      keepAlive: true,
+      order: 0,
+      title: 'Inicio',
+    },
     name: 'Inicio',
     path: '/inicio',
   },
@@ -167,6 +182,7 @@ const restauranteRutas: RouteRecordRaw[] = [
     meta: {
       authority: ['ventas.consultar'],
       icon: 'lucide:shopping-cart',
+      keepAlive: true,
       order: 10,
       title: 'Ventas (POS)',
     },
@@ -178,6 +194,7 @@ const restauranteRutas: RouteRecordRaw[] = [
     meta: {
       authority: ['inventario.consultar'],
       icon: 'lucide:boxes',
+      keepAlive: true,
       order: 11,
       title: 'Inventario',
     },
@@ -194,6 +211,7 @@ const restauranteRutas: RouteRecordRaw[] = [
         'gastos.consultar',
       ],
       icon: 'lucide:wallet',
+      keepAlive: true,
       order: 12,
       title: 'Caja y gastos',
     },
@@ -205,6 +223,7 @@ const restauranteRutas: RouteRecordRaw[] = [
     meta: {
       authority: ['reportes.consultar'],
       icon: 'lucide:bar-chart-3',
+      keepAlive: true,
       order: 13,
       title: 'Reportes',
     },

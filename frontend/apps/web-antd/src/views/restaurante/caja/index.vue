@@ -30,6 +30,7 @@ import {
   validarGasto,
   validarRetiro,
 } from '#/utils/caja';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import {
   ejecutar,
   etiquetaEstado,
@@ -40,6 +41,8 @@ import {
 } from '#/utils/restaurante';
 
 defineOptions({ name: 'Caja' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeAbrir = computed(() => sesion.tiene('caja.abrir'));
@@ -613,7 +616,8 @@ Corregir
 
     <!-- Abrir caja -->
     <Modal
-      v-model:open="modalAbrir"
+      :open="pestanaActiva && modalAbrir"
+      @update:open="modalAbrir = $event"
       title="Abrir caja"
       ok-text="Abrir"
       cancel-text="Cancelar"
@@ -637,7 +641,7 @@ Corregir
 
     <!-- Depósito / retiro -->
     <Modal
-      :open="modalMovimiento !== null"
+      :open="pestanaActiva && modalMovimiento !== null"
       :title="
         modalMovimiento === 'deposito'
           ? 'Depósito de efectivo'
@@ -676,7 +680,8 @@ Corregir
 
     <!-- Cierre -->
     <Modal
-      v-model:open="modalCierre"
+      :open="pestanaActiva && modalCierre"
+      @update:open="modalCierre = $event"
       title="Cerrar caja"
       ok-text="Cerrar caja"
       cancel-text="Cancelar"
@@ -713,7 +718,7 @@ Corregir
 
     <!-- Corregir gasto -->
     <Modal
-      :open="gastoCorregir !== null"
+      :open="pestanaActiva && gastoCorregir !== null"
       title="Corregir gasto"
       :confirm-loading="corrigiendo"
       ok-text="Corregir"
@@ -734,7 +739,8 @@ Corregir
 
     <!-- Registrar gasto -->
     <Modal
-      v-model:open="modalGasto"
+      :open="pestanaActiva && modalGasto"
+      @update:open="modalGasto = $event"
       title="Registrar gasto"
       :confirm-loading="guardandoGasto"
       ok-text="Registrar"

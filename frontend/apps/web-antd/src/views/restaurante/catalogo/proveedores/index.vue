@@ -17,9 +17,12 @@ import {
 
 import * as api from '#/api/restaurante/catalogo';
 import { useSesionStore } from '#/store/sesion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
 defineOptions({ name: 'CatalogoProveedores' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeAdministrar = computed(() =>
@@ -148,7 +151,8 @@ Editar
     </Table>
 
     <Modal
-      v-model:open="modal"
+      :open="pestanaActiva && modal"
+      @update:open="modal = $event"
       :title="editando ? 'Editar proveedor' : 'Nuevo proveedor'"
       :confirm-loading="guardando"
       ok-text="Guardar"

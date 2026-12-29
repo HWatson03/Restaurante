@@ -1,22 +1,17 @@
 <script setup lang="ts">
 import type { MenuRecordRaw } from '@vben/types';
 
-import { nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { SearchX, X } from '@vben/icons';
 import { $t } from '@vben/locales';
-import { mapTree, traverseTreeValues, uniqueByField } from '@vben/utils';
+import { traverseTreeValues, uniqueByField } from '@vben/utils';
 
 import { VbenIcon, VbenScrollbar } from '@vben-core/shadcn-ui';
 import { isHttpUrl } from '@vben-core/shared/utils';
 
-import {
-  onKeyStroke,
-  useEventListener,
-  useLocalStorage,
-  useThrottleFn,
-} from '@vueuse/core';
+import { onKeyStroke, useEventListener, useLocalStorage } from '@vueuse/core';
 
 defineOptions({
   name: 'SearchPanel',
@@ -37,11 +32,16 @@ const searchHistory = useLocalStorage<MenuRecordRaw[]>(
   [],
 );
 const activeIndex = ref(-1);
-const searchItems = shallowRef<MenuRecordRaw[]>([]);
 const searchResults = ref<MenuRecordRaw[]>([]);
 const isNavigating = ref(false);
 
-const handleSearch = useThrottleFn(search, 200);
+const searchItems = computed(() => {
+  const items = new Map<string, MenuRecordRaw>();
+  traverseTreeValues(props.menus, (item) => {
+    items.set(item.path, { ...item, name: $t(item.name) });
+  });
+  return items;
+});
 
 // 搜索函数，用于根据搜索关键词查找匹配的菜单项
 function search(searchKey: string) {
@@ -50,7 +50,11 @@ function search(searchKey: string) {
 
   // 如果搜索关键词为空，清空搜索结果并返回
   if (!searchKey) {
-    searchResults.value = [];
+    searchResults.value = searchHistory.value.flatMap(({ path }) => {
+      const item = searchItems.value.get(path);
+      return item ? [item] : [];
+    });
+    activeIndex.value = searchResults.value.length ? 0 : -1;
     return;
   }
   // 将搜索关键词转换为小写，确保大小写不敏感的搜索
@@ -63,23 +67,17 @@ function search(searchKey: string) {
   const results: MenuRecordRaw[] = [];
 
   // 遍历搜索项
-  traverseTreeValues(searchItems.value, (item) => {
+  for (const item of searchItems.value.values()) {
     // 如果菜单项的名称匹配正则表达式，将其添加到结果数组中
     if (reg.test(item.name?.toLowerCase())) {
       results.push(item);
     }
-  });
+  }
 
   // 更新搜索结果
   searchResults.value = results;
 
-  // 如果有搜索结果，设置索引为 0
-  if (results.length > 0) {
-    activeIndex.value = 0;
-  }
-
-  // 赋值索引为 0
-  activeIndex.value = 0;
+  activeIndex.value = results.length ? 0 : -1;
 }
 
 // When the keyboard up and down keys move to an invisible place
@@ -95,24 +93,17 @@ function scrollIntoView() {
 }
 
 // enter keyboard event
-async function handleEnter() {
-  if (searchResults.value.length === 0) {
-    return;
-  }
-  const result = searchResults.value;
-  const index = activeIndex.value;
-  if (result.length === 0 || index < 0) {
-    return;
-  }
-  const to = result[index];
+async function selectItem(index: number) {
+  const result = searchResults.value[index];
+  const to = result && searchItems.value.get(result.path);
   if (to) {
     searchHistory.value = uniqueByField([...searchHistory.value, to], 'path');
     handleClose();
     await nextTick();
     if (isHttpUrl(to.path)) {
-      window.open(to.path, '_blank');
+      window.open(to.path, '_blank', 'noopener,noreferrer');
     } else {
-      router.push({ path: to.path, replace: true });
+      router.push(to.path);
     }
   }
 }
@@ -157,11 +148,13 @@ function handleMouseenter(e: MouseEvent) {
 }
 
 function removeItem(index: number) {
-  if (props.keyword) {
-    searchResults.value.splice(index, 1);
-  } else {
-    searchHistory.value.splice(index, 1);
+  if (!props.keyword) {
+    const path = searchResults.value[index]?.path;
+    searchHistory.value = searchHistory.value.filter(
+      (item) => item.path !== path,
+    );
   }
+  searchResults.value.splice(index, 1);
   activeIndex.value = Math.max(activeIndex.value - 1, 0);
   scrollIntoView();
 }
@@ -201,35 +194,13 @@ function createSearchReg(key: string) {
   return new RegExp(`.*${keys}.*`);
 }
 
-watch(
-  () => props.keyword,
-  (val) => {
-    if (val) {
-      handleSearch(val);
-    } else {
-      searchResults.value = searchHistory.value;
-    }
-  },
-);
-
-onMounted(() => {
-  searchItems.value = mapTree(props.menus, (item) => {
-    return {
-      ...item,
-      name: $t(item?.name),
-    };
-  });
-  if (searchHistory.value.length > 0) {
-    searchResults.value = searchHistory.value;
-  }
-  // enter search
-  onKeyStroke('Enter', handleEnter);
-  // Monitor keyboard arrow keys
-  onKeyStroke('ArrowUp', handleUp);
-  onKeyStroke('ArrowDown', handleDown);
-  // esc close
-  onKeyStroke('Escape', handleClose);
+watch([() => props.keyword, searchItems], ([keyword]) => search(keyword), {
+  immediate: true,
 });
+
+onKeyStroke('Enter', () => selectItem(activeIndex.value));
+onKeyStroke('ArrowUp', handleUp);
+onKeyStroke('ArrowDown', handleDown);
 
 useEventListener('mousemove', () => {
   isNavigating.value = false;
@@ -264,13 +235,13 @@ useEventListener('mousemove', () => {
 
       <ul v-show="searchResults.length > 0" class="w-full">
         <li
-          v-if="searchHistory.length > 0 && !keyword"
+          v-if="searchResults.length > 0 && !keyword"
           class="mb-2 text-xs text-muted-foreground"
         >
           {{ $t('ui.widgets.search.recent') }}
         </li>
         <li
-          v-for="(item, index) in uniqueByField(searchResults, 'path')"
+          v-for="(item, index) in searchResults"
           :key="item.path"
           :class="
             activeIndex === index
@@ -280,7 +251,7 @@ useEventListener('mousemove', () => {
           :data-index="index"
           :data-search-item="index"
           class="group mb-3 flex-center w-full cursor-pointer rounded-lg bg-accent p-4"
-          @click="handleEnter"
+          @click="selectItem(index)"
           @mouseenter="handleMouseenter"
         >
           <VbenIcon :icon="item.icon" class="mr-2 size-5 shrink-0" fallback />

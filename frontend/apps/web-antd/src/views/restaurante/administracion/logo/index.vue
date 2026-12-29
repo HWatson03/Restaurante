@@ -1,10 +1,12 @@
 <script lang="ts" setup>
 import { ref } from 'vue';
 
-import { Button, Card, Space, Typography, message } from 'ant-design-vue';
 import { preferences } from '@vben/preferences';
 
+import { Button, Card, message, Space, Typography } from 'ant-design-vue';
+
 import * as api from '#/api/restaurante/logo';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 
 defineOptions({ name: 'AdminLogo' });
 
@@ -17,7 +19,7 @@ const vistaPrevia = ref(preferences.logo.source);
 function seleccionar(evento: Event) {
   const elegido = (evento.target as HTMLInputElement).files?.[0];
   if (!elegido) return;
-  if (!['image/png', 'image/jpeg'].includes(elegido.type) || elegido.size > 2 * 1024 * 1024) {
+  if (!['image/jpeg', 'image/png'].includes(elegido.type) || elegido.size > 2 * 1024 * 1024) {
     message.error('Selecciona un PNG o JPEG de hasta 2 MB.');
     return;
   }
@@ -29,7 +31,7 @@ async function subir() {
   if (!archivo.value) return;
   guardando.value = true;
   try {
-    await api.subirLogo(archivo.value, crypto.randomUUID());
+    await api.subirLogo(archivo.value, nuevaClaveIdempotencia());
     const url = URL.createObjectURL(archivo.value);
     preferences.logo.source = url;
     preferences.logo.sourceDark = url;
@@ -42,7 +44,7 @@ async function subir() {
 async function quitar() {
   guardando.value = true;
   try {
-    await api.quitarLogo(crypto.randomUUID());
+    await api.quitarLogo(nuevaClaveIdempotencia());
     preferences.logo.source = logoPredeterminado;
     preferences.logo.sourceDark = logoPredeterminadoOscuro;
     vistaPrevia.value = logoPredeterminado;

@@ -31,7 +31,9 @@ import { estadoCocina, registrarCocina } from '#/api/restaurante/cocina';
 import * as ventas from '#/api/restaurante/ventas';
 import { useSesionStore } from '#/store/sesion';
 import { disponibilidad } from '#/utils/cocina';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 import { paginasSiguientes } from '#/utils/paginacion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import {
   formatearFechaHora,
   formatearMonto,
@@ -43,6 +45,8 @@ import { agruparVariantes, calcularCobro } from '#/utils/venta';
 import CocinaViva from './CocinaViva.vue';
 
 defineOptions({ name: 'Ventas' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeCobrar = computed(() => sesion.tiene('ventas.cobrar'));
@@ -241,7 +245,7 @@ async function reservarCarrito() {
     paraLlevar:canal.value === 'SALON' && paraLlevar.value, piezas:piezasCarrito.value,
   };
   const datos = JSON.stringify([id,body]);
-  if (datos !== intentoReserva.datos) intentoReserva = {clave:crypto.randomUUID(),datos};
+  if (datos !== intentoReserva.datos) intentoReserva = {clave:nuevaClaveIdempotencia(),datos};
   reservando.value = true;
   const resultado = await intentar(() => registrarCocina(id,'reserva',body,intentoReserva.clave));
   reservando.value = false;
@@ -380,7 +384,7 @@ async function cobrar() {
     tamanoConfirmado: tamanoConfirmado.value,
   };
   const datos = JSON.stringify([sucursal, venta ? null : despacho, venta?.idVenta, venta?.revisionPago, orden?.idPedido, pagos, dinero, motivo.value.trim()]);
-  if (intento.datos !== datos) intento = { clave: crypto.randomUUID(), datos };
+  if (intento.datos !== datos) intento = { clave: nuevaClaveIdempotencia(), datos };
   cobrando.value = true;
   try {
     const res = await intentar(() => venta
@@ -522,7 +526,7 @@ async function consumirCarrito() {
     ...interno, cantidad:i.cantidad, idProducto:i.idProducto, idVarianteProducto:i.idVariante,
   }));
   const datos = JSON.stringify([id,lineas]);
-  if (intentoInterno.datos !== datos) intentoInterno = { clave:crypto.randomUUID(),datos };
+  if (intentoInterno.datos !== datos) intentoInterno = { clave:nuevaClaveIdempotencia(),datos };
   registrandoConsumo.value = true;
   const respuesta = await intentar(() => ventas.consumoPedido(id,lineas,intentoInterno.clave));
   registrandoConsumo.value = false;
@@ -570,7 +574,7 @@ async function registrarConsumo() {
   }
   if (registrandoConsumo.value) return;
   const datos = JSON.stringify([sesion.idSucursal, consumo]);
-  if (intentoConsumo.datos !== datos) intentoConsumo = {clave:crypto.randomUUID(),datos};
+  if (intentoConsumo.datos !== datos) intentoConsumo = {clave:nuevaClaveIdempotencia(),datos};
   registrandoConsumo.value = true;
   const res = await intentar(() =>
     ventas.registrarConsumoInterno(requerir(sesion.idSucursal), {
@@ -599,8 +603,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <Space direction="vertical" :size="16" style="width: 100%">
-    <div class="overflow-x-auto"><Segmented v-model:value="seccion" :options="SECCIONES" /></div>
+  <Space class="ventas" direction="vertical" :size="16" style="width: 100%">
+    <div class="overflow-x-auto">
+      <Segmented v-model:value="seccion" :options="SECCIONES" class="w-max" />
+      <Teleport to="body">
+        <pre v-if="pestanaActiva && ficha" id="ficha-cliente">{{ ficha }}</pre>
+      </Teleport>
+    </div>
 
     <Alert v-if="desactualizada && accesoCocina" type="warning" message="No se pudo actualizar cocina. Verifica la disponibilidad antes de prometer un pedido." />
     <Alert
@@ -616,8 +625,8 @@ v-if="cocina && accesoCocina" :key="sesion.idSucursal ?? 0" :datos="cocina" :ins
       <Button v-else @click="actualizarCocina">Actualizar cocina</Button>
     </template>
     <!-- Nueva venta -->
-    <Row v-else-if="seccion === 'pos'" :gutter="16">
-      <Col :xs="24" :lg="15">
+    <div v-else-if="seccion === 'pos'" class="venta-pos">
+      <div class="min-w-0">
         <button v-if="carrito.length" type="button" class="acceso-pedido" @click="verPedido">
           Ver pedido · {{ formatearMonto(pedido?.importeTotal ?? total) }}
         </button>
@@ -653,9 +662,9 @@ v-if="cocina && accesoCocina" :key="sesion.idSucursal ?? 0" :datos="cocina" :ins
             </span>
           </Space>
         </Card>
-      </Col>
+      </div>
 
-      <Col :xs="24" :lg="9">
+      <div class="min-w-0">
         <Card id="pedido-actual" title="Pedido">
           <Space direction="vertical" :size="12" style="width: 100%">
             <Input v-model:value="nombreReferencia" :maxlength="60" allow-clear placeholder="Nombre, apellido o mesa (opcional)" />
@@ -724,8 +733,8 @@ Cobrar
             <Button v-if="ventaCobrada" block size="large" @click="verFicha(ventaCobrada.idVenta)">Ficha del cliente e impresión</Button>
           </Space>
         </Card>
-      </Col>
-    </Row>
+      </div>
+    </div>
 
     <!-- Consulta y devolución -->
     <Card v-else-if="seccion === 'consulta'" title="Ventas del turno">
@@ -901,7 +910,9 @@ Requiere permiso «ventas.cobrar»
     </Card>
 
     <Modal
-      v-model:open="modalCobro" :title="correccion ? `Corregir pago · Orden #${ correccion.numeroOrden}` : 'Cobrar pedido'"
+      :open="pestanaActiva && modalCobro"
+      @update:open="modalCobro = $event"
+      :title="correccion ? `Corregir pago · Orden #${ correccion.numeroOrden}` : 'Cobrar pedido'"
       :confirm-loading="cobrando" :closable="!cobrando" :mask-closable="false" :keyboard="!cobrando"
       :cancel-button-props="{ disabled: cobrando }" :ok-button-props="{ disabled: !listo }"
       :ok-text="correccion ? 'Confirmar corrección' : 'Confirmar cobro'" cancel-text="Cancelar" @ok="cobrar"
@@ -947,7 +958,9 @@ Requiere permiso «ventas.cobrar»
       </fieldset>
     </Modal>
     <Modal
-v-model:open="modalInterno" title="Consumo sin ingreso de dinero" ok-text="Registrar consumo" cancel-text="Volver"
+      :open="pestanaActiva && modalInterno"
+      @update:open="modalInterno = $event"
+      title="Consumo sin ingreso de dinero" ok-text="Registrar consumo" cancel-text="Volver"
       :mask-closable="false" :confirm-loading="registrandoConsumo" @ok="consumirCarrito"
 >
       <div class="space-y-3">
@@ -961,18 +974,50 @@ v-model:open="modalInterno" title="Consumo sin ingreso de dinero" ok-text="Regis
         <Input v-model:value="interno.motivo" :maxlength="240" placeholder="Motivo del consumo" />
       </div>
     </Modal>
-    <Modal :open="!!ficha" title="Ficha del cliente" ok-text="Imprimir" cancel-text="Cerrar" @cancel="ficha = ''" @ok="imprimir">
+    <Modal :open="pestanaActiva && !!ficha" title="Ficha del cliente" ok-text="Imprimir" cancel-text="Cerrar" @cancel="ficha = ''" @ok="imprimir">
       <pre class="whitespace-pre-wrap">{{ ficha }}</pre>
     </Modal>
   </Space>
-  <Teleport to="body"><pre v-if="ficha" id="ficha-cliente">{{ ficha }}</pre></Teleport>
 </template>
 
 <style scoped>
-.acceso-pedido { display:none; }
-@media (max-width:991px) {
-  .acceso-pedido { position:sticky; top:72px; width:100%; z-index:5; display:block; padding:12px; color:white; background:#11665c; text-align:center; border-radius:10px; }
-  #pedido-actual { scroll-margin-top:85px; }
+.ventas {
+  container-type: inline-size;
+}
+
+.venta-pos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.acceso-pedido {
+  position: sticky;
+  top: 72px;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 12px;
+  border-radius: 10px;
+  color: white;
+  text-align: center;
+  background: #11665c;
+}
+
+#pedido-actual {
+  scroll-margin-top: 85px;
+}
+
+@container (min-width: 56rem) {
+  .venta-pos {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  }
+
+  .acceso-pedido {
+    display: none;
+  }
 }
 .opciones { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:10px; }
 .opciones button { height:auto; min-height:70px; white-space:normal; padding:10px; }

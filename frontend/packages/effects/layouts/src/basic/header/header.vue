@@ -4,12 +4,10 @@ import { computed, useSlots } from 'vue';
 import { useRefresh } from '@vben/hooks';
 import { RotateCw } from '@vben/icons';
 import { preferences, usePreferences } from '@vben/preferences';
-import { useAccessStore } from '@vben/stores';
 
 import { VbenFullScreen, VbenIconButton } from '@vben-core/shadcn-ui';
 
 import {
-  GlobalSearch,
   LanguageToggle,
   PreferencesButton,
   ThemeToggle,
@@ -35,8 +33,7 @@ const emit = defineEmits<{ clearPreferencesAndLogout: [] }>();
 
 const REFERENCE_VALUE = 100;
 
-const accessStore = useAccessStore();
-const { globalSearchShortcutKey, preferencesButtonPosition } = usePreferences();
+const { preferencesButtonPosition } = usePreferences();
 const slots = useSlots();
 const { refresh } = useRefresh();
 
@@ -47,58 +44,24 @@ type SlotItem = { index: number; name: string };
 
 const rightSlots = computed(() => {
   const list: Array<SlotItem> = [];
-  // 全局搜索
-  // Oculto en SEMFA: descomentar para volver a mostrar el buscador.
-  // if (preferences.widget.globalSearch) {
-  //   list.push({
-  //     index: REFERENCE_VALUE,
-  //     name: 'global-search',
-  //   });
-  // }
-  // 偏好设置快捷功能
   if (preferencesButtonPosition.value.header) {
-    // Engranaje de preferencias: oculto en SEMFA. Descomentar para volverlo a mostrar.
-    // list.push({
-    //   index: REFERENCE_VALUE + 10,
-    //   name: 'preferences',
-    // });
-    // 将偏好设置中的子功能分组到同一个按钮位置控制逻辑下
+    list.push({ index: REFERENCE_VALUE + 10, name: 'preferences' });
     if (preferences.widget.themeToggle) {
-      list.push({
-        index: REFERENCE_VALUE + 20,
-        name: 'theme-toggle',
-      });
+      list.push({ index: REFERENCE_VALUE + 20, name: 'theme-toggle' });
     }
-    // Idioma: oculto en SEMFA (la app es solo es-ES). Descomentar para volverlo a mostrar.
-    // if (preferences.widget.languageToggle) {
-    //   list.push({
-    //     index: REFERENCE_VALUE + 30,
-    //     name: 'language-toggle',
-    //   });
-    // }
-    // Zona horaria: oculta en SEMFA. Descomentar para volver a mostrarla.
-    // if (preferences.widget.timezone) {
-    //   list.push({
-    //     index: REFERENCE_VALUE + 40,
-    //     name: 'timezone',
-    //   });
-    // }
+    if (preferences.widget.languageToggle) {
+      list.push({ index: REFERENCE_VALUE + 30, name: 'language-toggle' });
+    }
+    if (preferences.widget.timezone) {
+      list.push({ index: REFERENCE_VALUE + 40, name: 'timezone' });
+    }
   }
-  // 全屏
   if (preferences.widget.fullscreen) {
-    list.push({
-      index: REFERENCE_VALUE + 50,
-      name: 'fullscreen',
-    });
+    list.push({ index: REFERENCE_VALUE + 50, name: 'fullscreen' });
   }
-  // 消息通知
-  // Ocultas en SEMFA. Descomentar para volver a mostrar las notificaciones.
-  // if (preferences.widget.notification) {
-  //   list.push({
-  //     index: REFERENCE_VALUE + 60,
-  //     name: 'notification',
-  //   });
-  // }
+  if (preferences.widget.notification) {
+    list.push({ index: REFERENCE_VALUE + 60, name: 'notification' });
+  }
 
   Object.keys(slots).forEach((key) => {
     // 适配插槽名称，例如第一个插槽名：header-right-1
@@ -185,15 +148,7 @@ function clearPreferencesAndLogout() {
   <div class="flex h-full min-w-0 shrink-0 items-center">
     <template v-for="slot in rightSlots" :key="slot.name">
       <slot :name="slot.name">
-        <template v-if="slot.name === 'global-search'">
-          <GlobalSearch
-            :enable-shortcut-key="globalSearchShortcutKey"
-            :menus="accessStore.accessMenus"
-            class="mr-1 sm:mr-4"
-          />
-        </template>
-
-        <template v-else-if="slot.name === 'preferences'">
+        <template v-if="slot.name === 'preferences'">
           <PreferencesButton
             class="mr-1"
             @clear-preferences-and-logout="clearPreferencesAndLogout"

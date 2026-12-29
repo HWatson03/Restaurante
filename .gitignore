@@ -3,6 +3,7 @@
 
 # Backend: Java / Maven / IDEs
 /backend/target/
+/backend/logs/
 /backend/.mvn/wrapper/maven-wrapper.jar
 *.class
 *.iml

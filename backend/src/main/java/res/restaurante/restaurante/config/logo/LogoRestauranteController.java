@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -32,7 +33,7 @@ public class LogoRestauranteController {
     @PreAuthorize("@permisoAutorizacion.tiene('restaurante.logo.administrar')")
     public ResponseEntity<Void> guardar(@RequestPart("archivo") MultipartFile archivo,
             @RequestHeader("Idempotency-Key") String clave) {
-        servicio.guardar(archivo, clave);
+        servicio.guardar(new ArchivoEntrada(archivo.getSize(), archivo), clave);
         return ResponseEntity.noContent().build();
     }
 

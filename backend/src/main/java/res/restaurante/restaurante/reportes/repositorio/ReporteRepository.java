@@ -37,10 +37,30 @@ public interface ReporteRepository extends JpaRepository<MovimientoInventario, L
     @Query(value="SELECT p.metodo AS metodo,SUM(p.monto) AS monto FROM pagos_venta_vigentes p JOIN ventas v ON v.id_venta=p.id_venta JOIN sesiones_caja s ON s.id_sesion_caja=v.id_sesion_caja WHERE v.id_sucursal=:branch AND v.fecha_operativa BETWEEN :fromDay AND :toDay AND (:session IS NULL OR v.id_sesion_caja=:session) AND (:owner IS NULL OR s.id_responsable=:owner) GROUP BY p.metodo ORDER BY p.metodo",nativeQuery=true)
     List<PagoAgregado> pagos(@Param("branch") Long branch,@Param("fromDay") LocalDate from,@Param("toDay") LocalDate to,@Param("session") Long session,@Param("owner") Long owner);
 
-    @Query("select g from Gasto g join SesionCaja s on s.idSesionCaja=g.idSesionCaja where g.idSucursal=:branch and g.fechaCreacion>=:from and g.fechaCreacion<:to and (:session is null or g.idSesionCaja=:session) and (:owner is null or s.idResponsable=:owner) order by g.fechaCreacion")
+    @Query(value = """
+            SELECT g.*
+            FROM gastos g
+            JOIN sesiones_caja s ON s.id_sesion_caja = g.id_sesion_caja
+            WHERE g.id_sucursal = :branch
+              AND g.fecha_creacion >= :from
+              AND g.fecha_creacion < :to
+              AND (cast(:session as bigint) IS NULL OR g.id_sesion_caja = :session)
+              AND (cast(:owner as bigint) IS NULL OR s.id_responsable = :owner)
+            ORDER BY g.fecha_creacion
+            """, nativeQuery = true)
     List<Gasto> gastos(@Param("branch") Long branch,@Param("from") Instant from,@Param("to") Instant to,@Param("session") Long session,@Param("owner") Long owner);
 
-    @Query("select c from ConsumoInterno c join SesionCaja s on s.idSesionCaja=c.idSesionCaja where c.idSucursal=:branch and c.fechaConsumo>=:from and c.fechaConsumo<:to and (:session is null or c.idSesionCaja=:session) and (:owner is null or s.idResponsable=:owner) order by c.fechaConsumo")
+    @Query(value = """
+            SELECT c.*
+            FROM consumos_internos c
+            JOIN sesiones_caja s ON s.id_sesion_caja = c.id_sesion_caja
+            WHERE c.id_sucursal = :branch
+              AND c.fecha_consumo >= :from
+              AND c.fecha_consumo < :to
+              AND (cast(:session as bigint) IS NULL OR c.id_sesion_caja = :session)
+              AND (cast(:owner as bigint) IS NULL OR s.id_responsable = :owner)
+            ORDER BY c.fecha_consumo
+            """, nativeQuery = true)
     List<ConsumoInterno> consumos(@Param("branch") Long branch,@Param("from") Instant from,@Param("to") Instant to,@Param("session") Long session,@Param("owner") Long owner);
 
     @Query(value="""

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MenuRecordRaw } from '@vben/types';
 
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, ref } from 'vue';
 
 import {
   ArrowDown,
@@ -11,11 +11,10 @@ import {
   Search,
 } from '@vben/icons';
 import { $t } from '@vben/locales';
-import { isWindowsOs } from '@vben/utils';
 
 import { useVbenModal } from '@vben-core/popup-ui';
 
-import { useMagicKeys, whenever } from '@vueuse/core';
+import { useEventListener, whenever } from '@vueuse/core';
 
 import SearchPanel from './search-panel.vue';
 
@@ -24,9 +23,16 @@ defineOptions({
 });
 
 const props = withDefaults(
-  defineProps<{ enableShortcutKey?: boolean; menus?: MenuRecordRaw[] }>(),
+  defineProps<{
+    compact?: boolean;
+    enableShortcutKey?: boolean;
+    label?: string;
+    menus?: MenuRecordRaw[];
+  }>(),
   {
+    compact: false,
     enableShortcutKey: true,
+    label: undefined,
     menus: () => [],
   },
 );
@@ -35,6 +41,7 @@ const keyword = ref('');
 const searchInputRef = ref<HTMLInputElement>();
 
 const [Modal, modalApi] = useVbenModal({
+  closeOnPressEscape: true,
   onCancel() {
     modalApi.close();
   },
@@ -51,48 +58,24 @@ function handleClose() {
   keyword.value = '';
 }
 
-const keys = useMagicKeys();
-const cmd = isWindowsOs() ? keys['ctrl+k'] : keys['cmd+k'];
-if (cmd) {
-  whenever(cmd, () => {
-    if (props.enableShortcutKey) {
-      modalApi.open();
-    }
-  });
-}
-
 whenever(open, () => {
   nextTick(() => {
     searchInputRef.value?.focus();
   });
 });
 
-const preventDefaultBrowserSearchHotKey = (event: KeyboardEvent) => {
-  if (event.key?.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+useEventListener('keydown', (event) => {
+  if (
+    props.enableShortcutKey &&
+    event.key.toLowerCase() === 'k' &&
+    event.metaKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.shiftKey
+  ) {
     event.preventDefault();
+    modalApi.open();
   }
-};
-
-const toggleKeydownListener = () => {
-  if (props.enableShortcutKey) {
-    window.addEventListener('keydown', preventDefaultBrowserSearchHotKey);
-  } else {
-    window.removeEventListener('keydown', preventDefaultBrowserSearchHotKey);
-  }
-};
-
-const toggleOpen = () => {
-  open.value ? modalApi.close() : modalApi.open();
-};
-
-watch(() => props.enableShortcutKey, toggleKeydownListener);
-
-onMounted(() => {
-  toggleKeydownListener();
-
-  onUnmounted(() => {
-    window.removeEventListener('keydown', preventDefaultBrowserSearchHotKey);
-  });
 });
 </script>
 
@@ -109,13 +92,20 @@ onMounted(() => {
           <input
             ref="searchInputRef"
             v-model="keyword"
+            type="search"
+            :aria-label="label ?? $t('ui.widgets.search.title')"
             :placeholder="$t('ui.widgets.search.searchNavigate')"
             class="ring-none w-[80%] rounded-md border border-none bg-transparent p-2 pl-0 text-sm font-normal ring-0 ring-offset-transparent outline-hidden placeholder:text-muted-foreground focus-visible:ring-transparent"
           />
         </div>
       </template>
 
-      <SearchPanel :keyword="keyword" :menus="menus" @close="handleClose" />
+      <SearchPanel
+        v-if="open"
+        :keyword="keyword"
+        :menus="menus"
+        @close="handleClose"
+      />
       <template #footer>
         <div class="flex w-full justify-start text-xs">
           <div class="mr-2 flex items-center">
@@ -134,26 +124,26 @@ onMounted(() => {
         </div>
       </template>
     </Modal>
-    <div
-      class="group flex h-8 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 outline-hidden md:bg-accent"
-      @click="toggleOpen()"
+    <button
+      type="button"
+      :aria-label="label ?? $t('ui.widgets.search.title')"
+      :title="label ?? $t('ui.widgets.search.title')"
+      :aria-keyshortcuts="enableShortcutKey ? 'Meta+K' : undefined"
+      :class="compact ? 'mx-auto size-8 justify-center' : 'h-9 w-full gap-2 px-2'"
+      class="flex items-center rounded-lg border border-border bg-accent text-sm text-foreground hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      @click="modalApi.open()"
     >
-      <Search
-        class="size-4 text-muted-foreground group-hover:text-foreground group-hover:opacity-100"
-      />
-      <span
-        class="hidden text-xs text-muted-foreground duration-300 group-hover:text-foreground md:block"
-      >
-        {{ $t('ui.widgets.search.title') }}
+      <Search aria-hidden="true" class="size-4 shrink-0" />
+      <span v-if="!compact" class="min-w-0 flex-1 truncate text-left">
+        {{ label ?? $t('ui.widgets.search.title') }}
       </span>
-      <span
-        v-if="enableShortcutKey"
-        class="relative hidden rounded-sm rounded-r-xl border-foreground/60 bg-background px-1.5 py-1 text-xs leading-none text-muted-foreground group-hover:text-foreground group-hover:opacity-100 md:block"
+      <kbd
+        v-if="enableShortcutKey && !compact"
+        aria-hidden="true"
+        class="hidden shrink-0 rounded border border-border bg-background px-1 py-0.5 text-xs text-muted-foreground xl:inline"
       >
-        {{ isWindowsOs() ? 'Ctrl' : '⌘' }}
-        <kbd>K</kbd>
-      </span>
-      <span v-else></span>
-    </div>
+        Win + K
+      </kbd>
+    </button>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { TableColumnsType } from 'ant-design-vue';
 
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 
 import {
   Alert,
@@ -25,7 +25,9 @@ import {
 import * as api from '#/api/restaurante/catalogo';
 import * as inv from '#/api/restaurante/inventario';
 import { useSesionStore } from '#/store/sesion';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 import { paginasSiguientes } from '#/utils/paginacion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import {
   ejecutar,
   etiquetaEstado,
@@ -35,7 +37,11 @@ import {
   requerir,
 } from '#/utils/restaurante';
 
+import Recepciones from './Recepciones.vue';
+
 defineOptions({ name: 'Inventario' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeEntradas = computed(() => sesion.tiene('inventario.entradas'));
@@ -43,8 +49,15 @@ const puedeMermas = computed(() => sesion.tiene('inventario.mermas'));
 const puedeAjustes = computed(() => sesion.tiene('inventario.ajustes'));
 const puedeConteos = computed(() => sesion.tiene('inventario.conteos'));
 
-type Seccion = 'alertas' | 'conteos' | 'stock';
+type Seccion = 'alertas' | 'conteos' | 'recepciones' | 'stock';
 const seccion = ref<Seccion>('stock');
+const vistaRecepciones = ref<InstanceType<typeof Recepciones>>();
+
+async function abrirRecepcion() {
+  seccion.value = 'recepciones';
+  await nextTick();
+  vistaRecepciones.value?.abrir();
+}
 
 /* ---------- Artículos controlados (con unidad base) ---------- */
 
@@ -177,7 +190,7 @@ async function guardarOperacion() {
     return;
   }
   guardando.value = true;
-  let ok = false;
+  let ok: boolean;
   if (operacion.value === 'entrada') {
     ok =
       (await intentar(() =>
@@ -272,81 +285,119 @@ const columnasAlertas: TableColumnsType<inv.Alerta> = [
 const conteo = ref<inv.Conteo | null>(null);
 const idsConteo = ref<number[]>([]);
 const motivoConteo = ref('');
-const cantidadesContadas = reactive<Record<number, number>>({});
+const cantidadesContadas = reactive<Partial<Record<number, null | number>>>({});
+const accionConteo = ref<'cancelar' | 'confirmar' | 'iniciar' | null>(null);
+let intentoConteo: undefined | { clave: string; contenido: string };
 
-async function iniciarConteo() {
-  if (
-    sesion.idSucursal === null ||
-    idsConteo.value.length === 0 ||
-    !motivoConteo.value.trim()
-  ) {
-    message.warning('Seleccione artículos e indique el motivo del conteo.');
-    return;
-  }
-  const res = await intentar(() =>
-    inv.iniciarConteo(requerir(sesion.idSucursal), {
-      idProductos: idsConteo.value,
-      motivo: motivoConteo.value.trim(),
-    }),
-  );
-  if (res) {
-    conteo.value = res;
-    for (const d of res.detalles)
-      cantidadesContadas[d.idProducto] = Number(d.cantidadSistema);
-    message.success(`Conteo #${res.idConteoInventario} iniciado`);
-  }
+const filasConteo = computed<inv.DetalleConteo[]>(() =>
+  conteo.value?.detalles ?? idsConteo.value.map((idProducto) => ({
+    cantidadContada: null,
+    cantidadSistema: null,
+    diferencia: null,
+    idProducto,
+  })),
+);
+
+const conteoCompleto = computed(() => !!conteo.value && filasConteo.value.every((fila) => {
+  const cantidad = cantidadesContadas[fila.idProducto];
+  return typeof cantidad === 'number' && Number.isFinite(cantidad) && cantidad >= 0;
+}));
+
+function idInputConteo(idProducto: number) {
+  return `cantidad-conteo-${idProducto}`;
 }
 
-async function contarArticulo(idProd: number) {
-  if (!conteo.value || sesion.idSucursal === null) return;
+function registrarCantidad(idProducto: number, cantidad: null | number | string) {
+  cantidadesContadas[idProducto] = cantidad === null || cantidad === '' ? null : Number(cantidad);
+}
+
+function limpiarFormularioConteo() {
+  idsConteo.value = [];
+  motivoConteo.value = '';
+}
+
+async function iniciarConteo() {
+  const sucursal = sesion.idSucursal;
+  const motivo = motivoConteo.value.trim();
+  if (
+    accionConteo.value || !puedeConteos.value || conteo.value || sucursal === null ||
+    idsConteo.value.length === 0 ||
+    !motivo
+  ) return;
+
+  const idProductos = [...idsConteo.value].sort((a, b) => a - b);
+  const contenido = JSON.stringify([sucursal, idProductos, motivo]);
+  if (intentoConteo?.contenido !== contenido) {
+    intentoConteo = { clave: nuevaClaveIdempotencia(), contenido };
+  }
+  const clave = intentoConteo.clave;
+  accionConteo.value = 'iniciar';
   const res = await intentar(() =>
-    inv.contarArticulo(
-      requerir(sesion.idSucursal),
-      requerir(conteo.value).idConteoInventario,
-      idProd,
-      Number(cantidadesContadas[idProd] ?? 0),
-    ),
+    inv.iniciarConteo(sucursal, { idProductos, motivo }, clave),
   );
-  if (res) conteo.value = res;
+  accionConteo.value = null;
+  if (!res || sesion.idSucursal !== sucursal) return;
+  conteo.value = res;
+  for (const detalle of res.detalles) {
+    cantidadesContadas[detalle.idProducto] = detalle.cantidadContada;
+  }
+  const primera = res.detalles[0];
+  if (primera) {
+    await nextTick();
+    document.getElementById(idInputConteo(primera.idProducto))?.focus();
+  }
 }
 
 async function confirmarConteo() {
-  if (!conteo.value || sesion.idSucursal === null) return;
-  const res = await intentar(() =>
-    inv.confirmarConteo(
-      requerir(sesion.idSucursal),
-      requerir(conteo.value).idConteoInventario,
-    ),
-  );
-  if (res) {
+  const actual = conteo.value;
+  const sucursal = sesion.idSucursal;
+  if (!actual || sucursal === null || !puedeConteos.value || accionConteo.value || !conteoCompleto.value) return;
+  accionConteo.value = 'confirmar';
+  try {
+    for (const detalle of actual.detalles) {
+      const cantidad = requerir(cantidadesContadas[detalle.idProducto]);
+      if (detalle.cantidadContada != null && Number(detalle.cantidadContada) === cantidad) continue;
+      const guardado = await intentar(() =>
+        inv.contarArticulo(sucursal, actual.idConteoInventario, detalle.idProducto, cantidad),
+      );
+      if (!guardado || sesion.idSucursal !== sucursal) return;
+      conteo.value = guardado;
+    }
+    const res = await intentar(() => inv.confirmarConteo(sucursal, actual.idConteoInventario));
+    if (!res || sesion.idSucursal !== sucursal) return;
     message.success('Conteo confirmado; el inventario fue ajustado');
+    intentoConteo = undefined;
     conteo.value = null;
     idsConteo.value = [];
     await cargarStock();
     await cargarAlertas();
+  } finally {
+    accionConteo.value = null;
   }
 }
 
 async function cancelarConteo() {
-  if (!conteo.value || sesion.idSucursal === null) return;
+  const actual = conteo.value;
+  const sucursal = sesion.idSucursal;
+  if (!actual || sucursal === null || !puedeConteos.value || accionConteo.value) return;
+  accionConteo.value = 'cancelar';
   const res = await intentar(() =>
-    inv.cancelarConteo(
-      requerir(sesion.idSucursal),
-      requerir(conteo.value).idConteoInventario,
-    ),
+    inv.cancelarConteo(sucursal, actual.idConteoInventario),
   );
-  if (res) {
+  accionConteo.value = null;
+  if (res && sesion.idSucursal === sucursal) {
     message.info('Conteo cancelado');
+    intentoConteo = undefined;
     conteo.value = null;
+    limpiarFormularioConteo();
   }
 }
 
-const columnasConteo: TableColumnsType<inv.DetalleConteo> = [
+const columnasConteo = computed<TableColumnsType<inv.DetalleConteo>>(() => [
   { key: 'producto', title: 'Artículo' },
-  { key: 'sistema', title: 'Sistema', width: 130 },
-  { key: 'contada', title: 'Contada', width: 170 },
-  { key: 'diferencia', title: 'Diferencia', width: 130 },
-];
+  ...(conteo.value ? [{ key: 'sistema', title: 'En sistema', width: 110 }] : []),
+  { key: 'contada', title: 'Cantidad contada', width: 160 },
+]);
 
 function nombreArticulo(idP: number) {
   return articulos.value.find((a) => a.idProducto === idP)?.nombre ?? `#${idP}`;
@@ -365,12 +416,24 @@ onMounted(() => {
       block
       :options="[
         { label: 'Stock y movimientos', value: 'stock' },
+        { label: 'Recepciones', value: 'recepciones' },
         { label: 'Alertas', value: 'alertas' },
         { label: 'Conteo físico', value: 'conteos' },
       ]"
     />
 
+    <Recepciones
+      v-if="seccion === 'recepciones'"
+      ref="vistaRecepciones"
+      :activa="pestanaActiva"
+      :articulos="articulos"
+      @guardada="cargarStock"
+    />
+
     <Card v-if="seccion === 'stock'" title="Stock por artículo">
+      <template v-if="puedeEntradas" #extra>
+        <Button type="primary" @click="abrirRecepcion">Recibir insumos</Button>
+      </template>
       <Select
         v-model:value="idProducto"
         show-search
@@ -489,102 +552,116 @@ Stock mínimo
       <span v-if="!alertas.length" class="text-gray-400">Sin alertas activas.</span>
     </Card>
 
-    <Card v-else title="Conteo físico">
+    <Card v-else-if="seccion === 'conteos'" class="max-w-4xl" title="Conteo físico">
+      <template v-if="puedeConteos" #extra>
+        <Button
+          v-if="conteo"
+          danger
+          :disabled="accionConteo === 'confirmar'"
+          :loading="accionConteo === 'cancelar'"
+          @click="cancelarConteo"
+        >
+          Cancelar conteo
+        </Button>
+        <Button
+          v-else-if="idsConteo.length || motivoConteo"
+          :disabled="accionConteo !== null"
+          @click="limpiarFormularioConteo"
+        >
+          Limpiar formulario
+        </Button>
+      </template>
       <Alert
         v-if="!puedeConteos"
         type="info"
         show-icon
-        message="Necesita el permiso «inventario.conteos» para contar."
-        class="mb-4"
+        message="Necesita permiso para realizar conteos."
       />
 
-      <template v-if="!conteo">
-        <Space direction="vertical" style="width: 100%">
-          <Select
-            v-model:value="idsConteo"
-            mode="multiple"
-            :disabled="!puedeConteos"
-            placeholder="Artículos a contar"
-            :options="
-              articulos.map((a) => ({ label: a.nombre, value: a.idProducto }))
-            "
-            style="width: 100%"
-          />
-          <Input
-            v-model:value="motivoConteo"
-            placeholder="Motivo del conteo"
-            :maxlength="240"
-          />
+      <div v-else class="space-y-4">
+        <div v-if="!conteo" class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <label class="grid min-w-0 gap-1.5">
+            <span>Artículos a contar</span>
+            <Select
+              v-model:value="idsConteo"
+              mode="multiple"
+              show-search
+              option-filter-prop="label"
+              :max-tag-count="2"
+              :disabled="accionConteo !== null"
+              placeholder="Buscar artículos"
+              :options="articulos.map((a) => ({ label: a.nombre, value: a.idProducto }))"
+            />
+          </label>
+          <label class="grid gap-1.5">
+            <span>Motivo</span>
+            <Input v-model:value="motivoConteo" :disabled="accionConteo !== null" :maxlength="240" />
+          </label>
           <Button
+            class="justify-self-start"
             type="primary"
-            :disabled="!puedeConteos"
+            :disabled="!idsConteo.length || !motivoConteo.trim()"
+            :loading="accionConteo === 'iniciar'"
             @click="iniciarConteo"
-            >
-Iniciar conteo
-</Button>
-        </Space>
-      </template>
-
-      <template v-else>
-        <div class="mb-3">
-          Conteo #{{ conteo.idConteoInventario }} ·
+          >
+            Iniciar conteo
+          </Button>
+        </div>
+        <div v-else class="flex flex-wrap items-center gap-2 text-sm">
+          <strong>Conteo #{{ conteo.idConteoInventario }}</strong>
           <Tag>{{ etiquetaEstado(conteo.estado) }}</Tag>
         </div>
-        <Table
-          :columns="columnasConteo"
-          :data-source="conteo.detalles"
-          :pagination="false"
-          row-key="idProducto"
-          size="small"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'producto'">
-{{
-              nombreArticulo(record.idProducto)
-            }}
-</template>
-            <template v-else-if="column.key === 'sistema'">
-{{
-              formatearCantidad(record.cantidadSistema)
-            }}
-</template>
-            <template v-else-if="column.key === 'contada'">
-              <Space>
+
+        <template v-if="filasConteo.length">
+          <Table
+            :columns="columnasConteo"
+            :data-source="filasConteo"
+            :pagination="false"
+            :scroll="{ x: 360 }"
+            row-key="idProducto"
+            size="small"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'producto'">
+                {{ nombreArticulo(record.idProducto) }}
+              </template>
+              <template v-else-if="column.key === 'sistema'">
+                {{ formatearCantidad(record.cantidadSistema) }}
+              </template>
+              <template v-else-if="column.key === 'contada'">
                 <InputNumber
-                  v-model:value="cantidadesContadas[record.idProducto]"
+                  :id="idInputConteo(record.idProducto)"
+                  :value="conteo ? cantidadesContadas[record.idProducto] : undefined"
+                  :aria-label="`Cantidad contada de ${nombreArticulo(record.idProducto)}`"
+                  :disabled="!conteo || accionConteo !== null"
                   :min="0"
                   :precision="6"
-                  style="width: 120px"
+                  style="width: 100%"
+                  @update:value="(cantidad) => registrarCantidad(record.idProducto, cantidad)"
                 />
-                <Button size="small" @click="contarArticulo(record.idProducto)">
-Guardar
-</Button>
-              </Space>
+              </template>
             </template>
-            <template v-else-if="column.key === 'diferencia'">
-{{
-              formatearCantidad(record.diferencia)
-            }}
-</template>
-          </template>
-        </Table>
-        <Space class="mt-4">
+          </Table>
+          <p v-if="!conteo" class="text-xs text-muted-foreground">
+            Inicia el conteo para ingresar las cantidades.
+          </p>
+        </template>
+
+        <div v-if="conteo" class="flex flex-wrap gap-2">
           <Button
             type="primary"
-            :disabled="!puedeConteos"
+            :disabled="!conteoCompleto || accionConteo === 'cancelar'"
+            :loading="accionConteo === 'confirmar'"
             @click="confirmarConteo"
-            >
-Confirmar conteo
-</Button>
-          <Button :disabled="!puedeConteos" danger @click="cancelarConteo">
-Cancelar conteo
-</Button>
-        </Space>
-      </template>
+          >
+            Confirmar conteo
+          </Button>
+        </div>
+      </div>
     </Card>
 
     <Modal
-      :open="operacion !== null"
+      :open="pestanaActiva && operacion !== null"
       :title="operacion ? TITULO_OPERACION[operacion] : ''"
       :confirm-loading="guardando"
       ok-text="Registrar"

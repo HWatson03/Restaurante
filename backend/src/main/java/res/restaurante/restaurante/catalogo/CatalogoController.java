@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
 import org.springframework.web.multipart.MultipartFile;
 
 import res.restaurante.restaurante.config.api.PaginacionApi;
@@ -225,7 +226,7 @@ public class CatalogoController {
     @PutMapping(value="/productos/{idProducto}/foto", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public Foto subirFoto(Authentication auth, @RequestParam Long idSucursal, @PathVariable Long idProducto,
                           @RequestPart("archivo") MultipartFile archivo) {
-        return fotos.guardar(principal(auth), idSucursal, idProducto, archivo);
+        return fotos.guardar(principal(auth), idSucursal, idProducto, new ArchivoEntrada(archivo.getSize(), archivo));
     }
     @GetMapping("/productos/{idProducto}/foto")
     public ResponseEntity<byte[]> foto(Authentication auth, @RequestParam Long idSucursal, @PathVariable Long idProducto) {

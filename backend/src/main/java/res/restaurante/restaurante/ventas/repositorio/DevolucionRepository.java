@@ -13,10 +13,32 @@ public interface DevolucionRepository extends JpaRepository<Devolucion,Long> {
     Integer bloquearIdempotencia(@Param("branch") Long branch,@Param("key") String key);
     Optional<Devolucion> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
     List<Devolucion> findAllByIdVentaOrderByFechaDevolucionAsc(Long sale);
-    @Query("select coalesce(sum(l.cantidad),0) from DevolucionLinea l where l.idPedidoLinea=:line and l.idDevolucion in (select d.idDevolucion from Devolucion d where d.idVenta=:sale)")
+    @Query(value = """
+            SELECT coalesce(sum(l.cantidad),0)
+            FROM devolucion_lineas l
+            WHERE l.id_pedido_linea = :line
+              AND l.id_devolucion IN (
+                SELECT d.id_devolucion
+                FROM devoluciones d
+                WHERE d.id_venta = :sale
+              )
+            """, nativeQuery = true)
     BigDecimal cantidadDevuelta(@Param("sale") Long sale,@Param("line") Long line);
-    @Query("select coalesce(sum(l.importe),0) from DevolucionLinea l where l.idPedidoLinea=:line and l.idDevolucion in (select d.idDevolucion from Devolucion d where d.idVenta=:sale)")
+    @Query(value = """
+            SELECT coalesce(sum(l.importe),0)
+            FROM devolucion_lineas l
+            WHERE l.id_pedido_linea = :line
+              AND l.id_devolucion IN (
+                SELECT d.id_devolucion
+                FROM devoluciones d
+                WHERE d.id_venta = :sale
+              )
+            """, nativeQuery = true)
     BigDecimal importeDevueltoPorLinea(@Param("sale") Long sale,@Param("line") Long line);
-    @Query("select coalesce(sum(d.importeTotal),0) from Devolucion d where d.idVenta=:sale")
+    @Query(value = """
+            SELECT coalesce(sum(d.importe_total),0)
+            FROM devoluciones d
+            WHERE d.id_venta = :sale
+            """, nativeQuery = true)
     BigDecimal importeDevuelto(@Param("sale") Long sale);
 }

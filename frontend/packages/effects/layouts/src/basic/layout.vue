@@ -138,6 +138,13 @@ const {
   sidebarVisible,
 } = useMixedMenu();
 
+const showSidebarTools = computed(
+  () =>
+    (isMobile.value || isSideMode.value) &&
+    sidebarVisible.value &&
+    !preferences.sidebar.hidden,
+);
+
 // 侧边多列菜单
 const {
   extraActiveMenu,
@@ -351,6 +358,12 @@ const headerSlots = computed(() => {
         <template #timezone>
           <slot name="timezone"></slot>
         </template>
+        <template
+          v-if="$slots['sidebar-tools'] && !showSidebarTools"
+          #header-left-115
+        >
+          <slot name="sidebar-tools" :compact="true" :sidebar="false"></slot>
+        </template>
         <template v-for="item in headerSlots" #[item]>
           <slot :name="item"></slot>
         </template>
@@ -358,6 +371,12 @@ const headerSlots = computed(() => {
     </template>
     <!-- 侧边菜单区域 -->
     <template #menu>
+      <slot
+        v-if="showSidebarTools"
+        name="sidebar-tools"
+        :compact="sidebarCollapsed && !isMobile"
+        :sidebar="true"
+      ></slot>
       <LayoutMenu
         :accordion="preferences.navigation.accordion"
         :collapse="preferences.sidebar.collapsed"
@@ -372,6 +391,12 @@ const headerSlots = computed(() => {
       />
     </template>
     <template #mixed-menu>
+      <slot
+        v-if="showSidebarTools"
+        name="sidebar-tools"
+        :compact="true"
+        :sidebar="true"
+      ></slot>
       <LayoutMixedMenu
         :active-path="extraActiveMenu"
         :menus="wrapperMenus(mixHeaderMenus, false)"

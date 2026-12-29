@@ -2,18 +2,54 @@ package res.restaurante.restaurante.caja.repositorio;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import jakarta.persistence.LockModeType;
 import res.restaurante.restaurante.caja.entidad.CustodiaEfectivo;
 public interface CustodiaEfectivoRepository extends JpaRepository<CustodiaEfectivo,Long> {
     List<CustodiaEfectivo> findAllByIdSesionCajaOrderByFechaCreacionDesc(Long session);
-    @Query("select case when count(c)>0 then true else false end from CustodiaEfectivo c where c.estado='PENDIENTE' and c.saldoPendiente>0 and c.idSesionCajaSiguiente is null and c.idSesionCaja in (select s.idSesionCaja from SesionCaja s where s.idSucursal=:branch)")
+    @Query(value = """
+            SELECT count(*) > 0
+            FROM custodias_efectivo c
+            WHERE c.estado = 'PENDIENTE'
+              AND c.saldo_pendiente > 0
+              AND c.id_sesion_caja_siguiente IS NULL
+              AND c.id_sesion_caja IN (
+                SELECT s.id_sesion_caja
+                FROM sesiones_caja s
+                WHERE s.id_sucursal = :branch
+              )
+            """, nativeQuery = true)
     boolean existePendienteEnSucursal(@Param("branch") Long branch);
-    @Query("select c from CustodiaEfectivo c where c.estado='PENDIENTE' and c.saldoPendiente>0 and c.idSesionCajaSiguiente is null and c.idSesionCaja in (select s.idSesionCaja from SesionCaja s where s.idSucursal=:branch) order by c.fechaCreacion desc")
+    @Query(value = """
+            SELECT c.*
+            FROM custodias_efectivo c
+            WHERE c.estado = 'PENDIENTE'
+              AND c.saldo_pendiente > 0
+              AND c.id_sesion_caja_siguiente IS NULL
+              AND c.id_sesion_caja IN (
+                SELECT s.id_sesion_caja
+                FROM sesiones_caja s
+                WHERE s.id_sucursal = :branch
+              )
+            ORDER BY c.fecha_creacion DESC
+            """, nativeQuery = true)
     List<CustodiaEfectivo> pendientesEnSucursal(@Param("branch") Long branch);
-    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select c from CustodiaEfectivo c where c.idCustodiaEfectivo=:id and c.idSesionCaja=:session") Optional<CustodiaEfectivo> bloquear(@Param("id") Long id,@Param("session") Long session);
-    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select c from CustodiaEfectivo c where c.idSesionCaja=:session and c.estado='PENDIENTE' and c.saldoPendiente>0") Optional<CustodiaEfectivo> bloquearPendiente(@Param("session") Long session);
+    @Query(value = """
+            SELECT c.*
+            FROM custodias_efectivo c
+            WHERE c.id_custodia_efectivo = :id
+              AND c.id_sesion_caja = :session
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<CustodiaEfectivo> bloquear(@Param("id") Long id,@Param("session") Long session);
+    @Query(value = """
+            SELECT c.*
+            FROM custodias_efectivo c
+            WHERE c.id_sesion_caja = :session
+              AND c.estado = 'PENDIENTE'
+              AND c.saldo_pendiente > 0
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<CustodiaEfectivo> bloquearPendiente(@Param("session") Long session);
     Optional<CustodiaEfectivo> findByIdCustodiaEfectivoAndIdSesionCaja(Long id,Long session);
 }

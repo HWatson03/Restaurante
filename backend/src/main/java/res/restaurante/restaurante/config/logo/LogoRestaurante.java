@@ -1,7 +1,14 @@
 package res.restaurante.restaurante.config.logo;
 
+import java.time.Instant;
+
+import org.springframework.data.annotation.LastModifiedBy;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Table(name = "logo_restaurante")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -26,6 +34,14 @@ public class LogoRestaurante {
     @Column(name = "huella_idempotencia", nullable = false, length = 64) private String huellaIdempotencia;
     @Column(name = "singleton", nullable = false) private boolean singleton = true;
     @Column(name = "visible", nullable = false) private boolean visible = true;
+
+    @LastModifiedDate
+    @Column(name = "fecha_actualizacion", nullable = false)
+    private Instant fechaActualizacion;
+
+    @LastModifiedBy
+    @Column(name = "id_actualizado_por")
+    private Long idActualizadoPor;
 
     public LogoRestaurante(byte[] contenido, String tipoContenido, int ancho, int alto, String clave, String huella) {
         this.contenido = contenido; this.tipoContenido = tipoContenido; this.tamanoBytes = contenido.length;

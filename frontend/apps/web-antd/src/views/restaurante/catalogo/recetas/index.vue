@@ -1,33 +1,24 @@
 <script lang="ts" setup>
 import type { TableColumnsType } from 'ant-design-vue';
 
-import type { Producto, Unidad } from '#/api/restaurante/catalogo';
-import type { ComponenteSolicitud, Receta } from '#/api/restaurante/recetas';
+import type { Producto } from '#/api/restaurante/catalogo';
+import type { Receta } from '#/api/restaurante/recetas';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
-import {
-  Alert,
-  Button,
-  Card,
-  Input,
-  InputNumber,
-  message,
-  Modal,
-  Select,
-  SelectOption,
-  Space,
-  Table,
-  Tag,
-} from 'ant-design-vue';
+import { Alert, Button, Card, Space, Table, Tag } from 'ant-design-vue';
 
 import * as catalogo from '#/api/restaurante/catalogo';
 import * as recetasApi from '#/api/restaurante/recetas';
 import { useSesionStore } from '#/store/sesion';
-import { type LineaReceta, validarComponentes } from '#/utils/recetas';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { intentar, requerir } from '#/utils/restaurante';
 
+import EditorReceta from '../EditorReceta.vue';
+
 defineOptions({ name: 'Recetas' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const idSucursal = computed(() => sesion.idSucursal);
@@ -44,8 +35,6 @@ interface FilaPlato {
 
 const filas = ref<FilaPlato[]>([]);
 const cargando = ref(false);
-const insumos = ref<Producto[]>([]);
-const unidades = ref<Unidad[]>([]);
 const sinReceta = computed(() => filas.value.filter((f) => !f.receta).length);
 
 /** Lee todas las páginas de productos (el servidor limita el tamaño de página a 100). */
@@ -80,17 +69,9 @@ async function cargarRecetaDe(fila: FilaPlato) {
 }
 
 async function cargarTodo() {
-  if (idSucursal.value === null) return;
+  if (idSucursal.value === null || cargando.value) return;
   cargando.value = true;
-  const [productos, uns] = await Promise.all([
-    intentar(() => todosLosProductos()),
-    intentar(() => catalogo.listarUnidades(requerir(idSucursal.value))),
-  ]);
-  unidades.value = uns ?? [];
-  const todos = productos ?? [];
-  insumos.value = todos.filter(
-    (p) => p.tipo === 'INSUMO' && p.idUnidadBase !== null && p.activo && !p.archivado,
-  );
+  const todos = (await intentar(() => todosLosProductos())) ?? [];
   const platos = todos.filter((p) => p.tipo === 'PLATO' && p.activo && !p.archivado);
   filas.value = platos.flatMap((p): FilaPlato[] =>
     p.variantes.length > 0
@@ -126,76 +107,16 @@ const columnas: TableColumnsType<FilaPlato> = [
 
 /* ---------- Editor ---------- */
 
-const modal = ref(false);
 const filaEditada = ref<FilaPlato | null>(null);
-const lineas = ref<LineaReceta[]>([]);
-const instrucciones = ref('');
-const guardando = ref(false);
 
-const puedeGuardarEnFila = computed(() =>
-  filaEditada.value?.receta
-    ? sesion.tiene('recetas.editar')
-    : sesion.tiene('recetas.crear'),
-);
-
-function nombreUnidad(idProducto: number | undefined) {
-  const insumo = insumos.value.find((i) => i.idProducto === idProducto);
-  const unidad = unidades.value.find(
-    (u) => u.idUnidadMedida === insumo?.idUnidadBase,
-  );
-  return unidad?.nombre ?? '';
+function actualizarFila(receta: Receta) {
+  if (filaEditada.value) filaEditada.value.receta = receta;
+  filaEditada.value = null;
 }
 
-function abrirEditor(fila: FilaPlato) {
-  filaEditada.value = fila;
-  lineas.value = (fila.receta?.componentes ?? []).map((c) => ({
-    cantidad: c.cantidad,
-    idProductoInsumo: c.idProductoInsumo,
-  }));
-  if (lineas.value.length === 0) agregarLinea();
-  instrucciones.value = fila.receta?.instrucciones ?? '';
-  modal.value = true;
-}
-
-function agregarLinea() {
-  lineas.value.push({ cantidad: undefined, idProductoInsumo: undefined });
-}
-
-function quitarLinea(indice: number) {
-  lineas.value.splice(indice, 1);
-}
-
-async function guardar() {
-  const fila = filaEditada.value;
-  if (!fila || idSucursal.value === null) return;
-  const error = validarComponentes(lineas.value);
-  if (error) {
-    message.warning(error);
-    return;
-  }
-  const componentes: ComponenteSolicitud[] = lineas.value.map((l) => ({
-    cantidad: Number(l.cantidad),
-    idProductoInsumo: requerir(l.idProductoInsumo),
-  }));
-  guardando.value = true;
-  const res = await intentar(() =>
-    recetasApi.crearVersionReceta(requerir(idSucursal.value), fila.idProducto, {
-      componentes,
-      idVarianteProducto: fila.idVariante,
-      instrucciones: instrucciones.value.trim() || null,
-    }),
-  );
-  guardando.value = false;
-  if (res) {
-    message.success(`Receta guardada como versión ${res.numeroVersion}`);
-    modal.value = false;
-    await cargarRecetaDe(fila);
-  }
-}
-
-onMounted(() => {
-  void cargarTodo();
-});
+watch(pestanaActiva, (activa) => {
+  if (activa && !filaEditada.value) void cargarTodo();
+}, { immediate: true });
 </script>
 
 <template>
@@ -234,7 +155,7 @@ Versión {{ record.receta.numeroVersion }}
             <Button
               v-if="puedeEditar"
               size="small"
-              @click="abrirEditor(record as FilaPlato)"
+              @click="filaEditada = record as FilaPlato"
               >
 {{ record.receta ? 'Nueva versión' : 'Crear receta' }}
 </Button>
@@ -243,81 +164,15 @@ Versión {{ record.receta.numeroVersion }}
       </Table>
     </Card>
 
-    <Modal
-      v-model:open="modal"
-      :title="`Receta: ${filaEditada?.nombre ?? ''}`"
-      :confirm-loading="guardando"
-      :ok-button-props="{ disabled: !puedeGuardarEnFila }"
-      ok-text="Guardar como nueva versión"
-      cancel-text="Cancelar"
-      width="720px"
-      @ok="guardar"
-    >
-      <Alert
-        v-if="!puedeGuardarEnFila"
-        type="info"
-        show-icon
-        class="mb-3"
-        message="No tiene permiso para guardar recetas de este plato."
-      />
-      <Alert
-        v-if="filaEditada?.receta"
-        type="info"
-        show-icon
-        class="mb-3"
-        :message="`Versión actual: ${filaEditada.receta.numeroVersion}. Al guardar se crea la versión ${filaEditada.receta.numeroVersion + 1}; la anterior queda en el historial.`"
-      />
-      <Alert
-        v-else
-        type="warning"
-        show-icon
-        class="mb-3"
-        message="Este plato no tiene receta. Al guardarla, la venta descontará sus insumos."
-      />
-
-      <Space direction="vertical" :size="8" style="width: 100%">
-        <div
-          v-for="(linea, indice) in lineas"
-          :key="indice"
-          style="display: flex; gap: 8px; align-items: center"
-        >
-          <Select
-            v-model:value="linea.idProductoInsumo"
-            show-search
-            option-filter-prop="label"
-            placeholder="Insumo"
-            style="flex: 1"
-          >
-            <SelectOption
-              v-for="i in insumos"
-              :key="i.idProducto"
-              :value="i.idProducto"
-              :label="i.nombre"
-              >
-{{ i.nombre }}
-</SelectOption>
-          </Select>
-          <InputNumber
-            v-model:value="linea.cantidad"
-            :min="0.000001"
-            :precision="6"
-            placeholder="Cantidad"
-            style="width: 140px"
-          />
-          <span style="width: 80px">{{
-            nombreUnidad(linea.idProductoInsumo)
-          }}</span>
-          <Button danger size="small" @click="quitarLinea(indice)">Quitar</Button>
-        </div>
-        <Button type="dashed" block @click="agregarLinea">+ Agregar insumo</Button>
-      </Space>
-
-      <label class="mt-3 block">Preparación (opcional)
-        <Input.TextArea v-model:value="instrucciones" :maxlength="2000" :rows="3" />
-      </label>
-      <p class="mt-2 text-gray-500">
-        Cantidades por una porción del plato. Hasta 6 decimales.
-      </p>
-    </Modal>
+    <EditorReceta
+      v-if="filaEditada && idSucursal !== null"
+      :open="pestanaActiva"
+      :id-producto="filaEditada.idProducto"
+      :id-sucursal="idSucursal"
+      :nombre="filaEditada.nombre"
+      :objetivos="[{ idVariante: filaEditada.idVariante, nombre: filaEditada.nombre }]"
+      @cerrar="filaEditada = null"
+      @guardada="actualizarFila"
+    />
   </Space>
 </template>

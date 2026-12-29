@@ -14,9 +14,12 @@ import {
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/acceso';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { intentar } from '#/utils/restaurante';
 
 defineOptions({ name: 'AdminSucursales' });
+
+const pestanaActiva = usePestanaActiva();
 
 const cargando = ref(false);
 const sucursales = ref<api.SucursalRespuesta[]>([]);
@@ -80,7 +83,8 @@ onMounted(() => {
     </Table>
 
     <Modal
-      v-model:open="modal"
+      :open="pestanaActiva && modal"
+      @update:open="modal = $event"
       title="Nueva sucursal"
       :confirm-loading="guardando"
       ok-text="Crear"

@@ -897,6 +897,116 @@ paths:
       responses:
         '201': { description: Reserva creada }
         '409': { description: Stock insuficiente o artículo pausado por conteo }
+  /inventario/sucursales/{idSucursal}/recepciones:
+    parameters:
+      - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Consultar recepciones y despieces con sus observaciones
+      description: Requiere inventario.consultar. Aplica búsqueda y filtros antes de devolver hasta 20 registros, del más reciente al más antiguo.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: pagina, schema: { type: integer, minimum: 0, default: 0 } }
+        - &busquedaRecepciones
+          in: query
+          name: busqueda
+          description: Texto parcial del artículo, tamaño, responsable o motivo de observación.
+          schema: { type: string, maxLength: 160 }
+        - &articulosRecepciones
+          in: query
+          name: articulo
+          style: form
+          explode: true
+          description: Nombres de artículos. Una recepción coincide si contiene alguno.
+          schema: { type: array, items: { type: string } }
+        - &responsablesRecepciones
+          in: query
+          name: responsable
+          style: form
+          explode: true
+          description: Usuarios que registraron la recepción.
+          schema: { type: array, items: { type: string } }
+        - &observadaRecepciones
+          in: query
+          name: observada
+          description: Filtra según si la recepción tiene al menos un artículo con observaciones.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Recepciones y despieces de la sucursal
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/RecepcionInsumos' } }
+        '400': { description: Página o filtros inválidos, application/problem+json }
+        '403': { description: Permiso insuficiente, application/problem+json }
+        '404': { description: Sucursal inexistente o inactiva, application/problem+json }
+    post:
+      summary: Recibir insumos o despiezar un insumo recibido
+      description: Requiere inventario.entradas y, para el despiece, cocina.preparar. Solo la cantidad apta aumenta el stock.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lineas]
+              properties:
+                idDetalleOrigen: { type: integer, format: int64, minimum: 1, description: Detalle recibido que se transformará }
+                cantidadOrigen: { type: number, minimum: 0.000001, description: Unidades a consumir del detalle de origen }
+                lineas:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [idProducto, recibida]
+                    properties:
+                      idProducto: { type: integer, format: int64, minimum: 1 }
+                      tamano: { type: string, maxLength: 60 }
+                      recibida: { type: number, minimum: 0.000001 }
+                      observada: { type: number, minimum: 0, default: 0 }
+                      motivo: { type: string, maxLength: 240, description: Obligatorio cuando hay cantidad observada }
+              dependentRequired:
+                idDetalleOrigen: [cantidadOrigen]
+                cantidadOrigen: [idDetalleOrigen]
+      responses:
+        '201':
+          description: Registro confirmado o resultado del reintento de la misma operación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecepcionInsumos' }
+        '400': { description: Cantidades o datos de recepción inválidos, application/problem+json }
+        '403': { description: Permiso insuficiente, application/problem+json }
+        '404': { description: Recepción de origen o artículo inexistente, application/problem+json }
+        '409': { description: Stock insuficiente, conteo abierto o clave reutilizada con otros datos, application/problem+json }
+  /inventario/sucursales/{idSucursal}/recepciones/filtros:
+    get:
+      summary: Consultar opciones para los filtros de recepción
+      description: Requiere inventario.consultar. Cada lista se calcula para la sucursal con la búsqueda y los filtros de las otras columnas.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+        - *busquedaRecepciones
+        - *articulosRecepciones
+        - *responsablesRecepciones
+        - *observadaRecepciones
+      responses:
+        '200':
+          description: Opciones disponibles por columna
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [articulos, responsables, observaciones]
+                properties:
+                  articulos: { type: array, items: { type: string } }
+                  responsables: { type: array, items: { type: string } }
+                  observaciones: { type: array, items: { type: boolean } }
+        '400': { description: Filtros inválidos, application/problem+json }
+        '403': { description: Permiso insuficiente, application/problem+json }
+        '404': { description: Sucursal inexistente o inactiva, application/problem+json }
   /inventario/sucursales/{idSucursal}/alertas:
     get:
       summary: Consultar lotes que vencen en 30 días y artículos bajo el mínimo
@@ -1229,6 +1339,30 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    RecepcionInsumos:
+      type: object
+      required: [idRecepcion, fecha, recibidoPor, idDetalleOrigen, cantidadOrigen, detalles]
+      properties:
+        idRecepcion: { type: integer, format: int64 }
+        fecha: { type: string, format: date-time }
+        recibidoPor: { type: string }
+        idDetalleOrigen: { type: [integer, 'null'], format: int64 }
+        cantidadOrigen: { type: [number, 'null'] }
+        detalles:
+          type: array
+          items:
+            type: object
+            required: [idDetalle, idProducto, nombreProducto, tamano, recibida, observada, apta, motivo, despiezable]
+            properties:
+              idDetalle: { type: integer, format: int64 }
+              idProducto: { type: integer, format: int64 }
+              nombreProducto: { type: string }
+              tamano: { type: [string, 'null'] }
+              recibida: { type: number }
+              observada: { type: number }
+              apta: { type: number }
+              motivo: { type: [string, 'null'] }
+              despiezable: { type: boolean, description: El artículo se cuenta por unidades y admite despiece }
     PedidoSolicitud:
       type: object
       required: [canal, lineas]

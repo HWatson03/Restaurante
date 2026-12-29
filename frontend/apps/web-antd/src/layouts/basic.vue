@@ -2,82 +2,81 @@
 import type { NotificationItem } from '@vben/layouts';
 
 import { computed, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
 import { useWatermark } from '@vben/hooks';
+import { IconifyIcon } from '@vben/icons';
 import {
   BasicLayout,
+  GlobalSearch,
   LockScreen,
   Notification,
   UserDropdown,
 } from '@vben/layouts';
 import { preferences, usePreferences } from '@vben/preferences';
-import { useAccessStore, useUserStore } from '@vben/stores';
+import {
+  getTabKey,
+  useAccessStore,
+  useTabbarStore,
+  useUserStore,
+} from '@vben/stores';
 
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
+import { useSesionStore } from '#/store/sesion';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
-const notifications = ref<NotificationItem[]>([
-  {
-    id: 1,
-    avatar: 'https://avatar.vercel.sh/vercel.svg?text=VB',
-    date: 'hace 3 horas',
-    isRead: true,
-    message: 'Texto de descripción de ejemplo',
-    title: 'Recibiste 14 nuevos reportes',
-  },
-  {
-    id: 2,
-    avatar: 'https://avatar.vercel.sh/1',
-    date: 'justo ahora',
-    isRead: false,
-    message: 'Texto de descripción de ejemplo',
-    title: 'María López te respondió',
-  },
-  {
-    id: 3,
-    avatar: 'https://avatar.vercel.sh/1',
-    date: '2024-01-01',
-    isRead: false,
-    message: 'Texto de descripción de ejemplo',
-    title: 'Carlos Pérez comentó en tu publicación',
-  },
-  {
-    id: 4,
-    avatar: 'https://avatar.vercel.sh/satori',
-    date: 'hace 1 día',
-    isRead: false,
-    message: 'Texto de descripción de ejemplo',
-    title: 'Recordatorio de pendientes',
-  },
-  {
-    id: 5,
-    avatar: 'https://avatar.vercel.sh/satori',
-    date: 'hace 1 día',
-    isRead: false,
-    message: 'Texto de descripción de ejemplo',
-    title: 'Ejemplo: ir a Workspace',
-    link: '/workspace',
-  },
-  {
-    id: 6,
-    avatar: 'https://avatar.vercel.sh/satori',
-    date: 'hace 1 día',
-    isRead: false,
-    message: 'Texto de descripción de ejemplo',
-    title: 'Ejemplo: enlace externo',
-    link: 'https://doc.vben.pro',
-  },
-]);
+const notifications = ref<NotificationItem[]>([]);
 
+const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const authStore = useAuthStore();
 const accessStore = useAccessStore();
+const sesion = useSesionStore();
+const tabbar = useTabbarStore();
+const contextoSesion = computed(
+  () => `${sesion.identidad?.idUsuario ?? ''}:${sesion.idSucursal ?? ''}`,
+);
+const contenidoConMargen = computed(() =>
+  /^\/(administracion|caja|catalogo|inventario|reportes|ventas)(\/|$)/i.test(
+    route.path,
+  ),
+);
+
+watch(contextoSesion, () => tabbar.visitHistory.clear());
+
+const destinosVolver: Record<string, string> = {
+  Caja: 'a caja y gastos',
+  Inicio: 'al inicio',
+  Inventario: 'al inventario',
+  Reportes: 'a reportes',
+  Ventas: 'a ventas',
+};
+
+const pestanaAnterior = computed(() => {
+  const actual = getTabKey(route);
+  for (const clave of tabbar.visitHistory.toArray().reverse()) {
+    if (clave === actual) continue;
+    const pestana = tabbar.getTabs.find((tab) => tab.key === clave);
+    if (!pestana) continue;
+
+    const destino = router.resolve(pestana.fullPath || pestana.path);
+    if (!destino.meta.keepAlive || destino.name !== pestana.name) continue;
+    const permisos = destino.meta.authority;
+    if (permisos?.length && !sesion.tieneAlguno(permisos)) continue;
+
+    const titulo = destino.meta.title;
+    if (!titulo) continue;
+    const texto = destinosVolver[String(destino.name)] ?? `a ${titulo}`;
+    return { ruta: destino.fullPath, texto: `Volver ${texto}` };
+  }
+  return undefined;
+});
+
 const { destroyWatermark, updateWatermark } = useWatermark();
-const { isDark } = usePreferences();
+const { globalSearchShortcutKey, isDark } = usePreferences();
 const showDot = computed(() =>
   notifications.value.some((item) => !item.isRead),
 );
@@ -187,7 +186,37 @@ watch(
 </script>
 
 <template>
-  <BasicLayout @clear-preferences-and-logout="handleLogout">
+  <BasicLayout
+    :key="contextoSesion"
+    :class="{ 'restaurante-con-margen': contenidoConMargen }"
+    @clear-preferences-and-logout="handleLogout"
+  >
+    <template #sidebar-tools="{ compact, sidebar }">
+      <GlobalSearch
+        v-if="preferences.widget.globalSearch"
+        :class="sidebar ? 'px-2 py-2' : 'ml-1'"
+        :compact="compact"
+        :enable-shortcut-key="globalSearchShortcutKey"
+        :menus="accessStore.accessMenus"
+        label="Buscar pantalla"
+      />
+    </template>
+    <template #header-left-110>
+      <RouterLink
+        v-if="pestanaAnterior"
+        :to="pestanaAnterior.ruta"
+        :aria-label="pestanaAnterior.texto"
+        :title="pestanaAnterior.texto"
+        class="ml-2 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md border border-border px-2 text-sm text-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <IconifyIcon
+          aria-hidden="true"
+          class="size-4 shrink-0"
+          icon="lucide:arrow-left"
+        />
+        <span class="truncate">{{ pestanaAnterior.texto }}</span>
+      </RouterLink>
+    </template>
     <template #user-dropdown>
       <UserDropdown
         :avatar
@@ -222,3 +251,10 @@ watch(
     </template>
   </BasicLayout>
 </template>
+
+<style scoped>
+/* El contenedor de RouterView queda debajo de la barra de pestañas de Vben. */
+.restaurante-con-margen :deep(#__vben_main_content > .relative.h-full) {
+  padding: clamp(0.75rem, 2.4vw, 2rem);
+}
+</style>

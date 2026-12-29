@@ -15,7 +15,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.mock.web.MockMultipartFile;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.web.server.ResponseStatusException;
 
 import res.restaurante.restaurante.catalogo.entidad.FotoProducto;
@@ -48,7 +49,7 @@ class FotoProductoServiceTest {
         byte[] bytes = out.toByteArray();
 
         CatalogoDto.Foto result = servicio.guardar(actor, 2L, 9L,
-                new MockMultipartFile("archivo", "plato.png", "image/png", bytes));
+                archivo(bytes));
 
         assertEquals("image/png", result.tipoContenido());
         assertEquals(2, result.ancho());
@@ -60,9 +61,13 @@ class FotoProductoServiceTest {
     void rechazaBytesQueNoSeanUnaImagenSoportada() {
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> servicio.guardar(actor, 2L, 9L,
-                        new MockMultipartFile("archivo", "plato.jpg", "image/jpeg", "no es imagen".getBytes())));
+                        archivo("no es imagen".getBytes())));
 
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
         verify(fotos, never()).saveAndFlush(any(FotoProducto.class));
+    }
+
+    private static ArchivoEntrada archivo(byte[] contenido) {
+        return new ArchivoEntrada(contenido.length, new ByteArrayResource(contenido));
     }
 }

@@ -10,8 +10,22 @@ import res.restaurante.restaurante.inventario.entidad.DetalleConteoInventario;
 public interface DetalleConteoInventarioRepository extends JpaRepository<DetalleConteoInventario,Long> {
     List<DetalleConteoInventario> findAllByIdConteoInventarioOrderByIdProducto(Long countId);
     Optional<DetalleConteoInventario> findByIdConteoInventarioAndIdProducto(Long countId,Long productId);
-    @Query("select count(d) from DetalleConteoInventario d join ConteoInventario c on c.idConteoInventario=d.idConteoInventario where d.idConteoInventario=:countId and d.idProducto=:productId and c.estado='ABIERTO'")
+    @Query(value = """
+            SELECT count(*)
+            FROM detalle_conteo_inventario d
+            JOIN conteos_inventario c ON c.id_conteo_inventario = d.id_conteo_inventario
+            WHERE d.id_conteo_inventario = :countId
+              AND d.id_producto = :productId
+              AND c.estado = 'ABIERTO'
+            """, nativeQuery = true)
     long existeArticuloEnConteoAbierto(@Param("countId") Long countId,@Param("productId") Long productId);
-    @Query("select count(d) from DetalleConteoInventario d join ConteoInventario c on c.idConteoInventario=d.idConteoInventario where d.idProducto=:productId and c.idSucursal=:branch and c.estado='ABIERTO'")
+    @Query(value = """
+            SELECT count(*)
+            FROM detalle_conteo_inventario d
+            JOIN conteos_inventario c ON c.id_conteo_inventario = d.id_conteo_inventario
+            WHERE d.id_producto = :productId
+              AND c.id_sucursal = :branch
+              AND c.estado = 'ABIERTO'
+            """, nativeQuery = true)
     long articuloEnConteoAbierto(@Param("branch") Long branch,@Param("productId") Long productId);
 }

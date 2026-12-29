@@ -4,8 +4,6 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Lock;
-import jakarta.persistence.LockModeType;
 import res.restaurante.restaurante.ventas.entidad.Venta;
 
 public interface VentaRepository extends JpaRepository<Venta,Long> {
@@ -14,6 +12,12 @@ public interface VentaRepository extends JpaRepository<Venta,Long> {
     Optional<Venta> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
     Optional<Venta> findByIdPedido(Long order);
     java.util.List<Venta> findByIdSucursalAndIdSesionCajaOrderByFechaCobroDesc(Long branch,Long session);
-    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select v from Venta v where v.idVenta=:sale and v.idSucursal=:branch")
+    @Query(value = """
+            SELECT v.*
+            FROM ventas v
+            WHERE v.id_venta = :sale
+              AND v.id_sucursal = :branch
+            FOR UPDATE
+            """, nativeQuery = true)
     Optional<Venta> bloquear(@Param("sale") Long sale,@Param("branch") Long branch);
 }

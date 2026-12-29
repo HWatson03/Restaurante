@@ -3,6 +3,7 @@
  * Backend: `CajaController` (`/api/v1/caja`). Las escrituras exigen `Idempotency-Key`.
  */
 import { requestClient } from '#/api/request';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 
 export type MetodoPagoGasto = 'EFECTIVO' | 'OTRO';
 
@@ -83,7 +84,7 @@ export interface Turno {
  * Clave de idempotencia nueva. Genérela al abrir el formulario y reutilícela
  * en cada reintento de la misma operación; así un doble clic o un timeout no duplica el movimiento.
  */
-export const nuevaClave = () => crypto.randomUUID();
+export const nuevaClave = nuevaClaveIdempotencia;
 
 const cabecera = (clave: string) => ({
   headers: { 'Idempotency-Key': clave },

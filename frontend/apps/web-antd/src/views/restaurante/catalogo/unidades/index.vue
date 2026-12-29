@@ -20,9 +20,12 @@ import {
 
 import * as api from '#/api/restaurante/catalogo';
 import { useSesionStore } from '#/store/sesion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
 defineOptions({ name: 'CatalogoUnidades' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeAdministrar = computed(() => sesion.tiene('unidades.administrar'));
@@ -170,7 +173,8 @@ Editar
     </Table>
 
     <Modal
-      v-model:open="modal"
+      :open="pestanaActiva && modal"
+      @update:open="modal = $event"
       :title="editando ? 'Editar unidad' : 'Nueva unidad'"
       :confirm-loading="guardando"
       ok-text="Guardar"

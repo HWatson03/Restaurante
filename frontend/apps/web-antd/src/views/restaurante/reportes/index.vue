@@ -8,10 +8,9 @@ import {
   Card,
   Input,
   InputNumber,
-  Segmented,
-  Space,
-  Table,
   message,
+  Segmented,
+  Table,
 } from 'ant-design-vue';
 
 import * as rep from '#/api/restaurante/reportes';
@@ -212,47 +211,59 @@ onMounted(() => {
 </script>
 
 <template>
-  <Space direction="vertical" :size="16" style="width: 100%">
+  <div class="min-w-0 space-y-4">
     <Card title="Reportes">
-      <Space direction="vertical" :size="12" style="width: 100%">
-        <Segmented v-model:value="tipo" :options="TIPOS" @change="generar" />
-        <Space wrap>
-          <label
-            >Desde<Input
-              v-model:value="filtro.desde"
-              type="date"
-              style="width: 160px; margin-left: 8px"
-          /></label>
-          <label
-            >Hasta<Input
-              v-model:value="filtro.hasta"
-              type="date"
-              style="width: 160px; margin-left: 8px"
-          /></label>
-          <label>
-            Sesión de caja
-            <InputNumber
-              v-model:value="filtro.idSesionCaja"
-              :min="1"
-              :precision="0"
-              placeholder="Todas"
-              style="width: 130px"
-            />
-          </label>
-          <Button type="primary" :loading="cargando" @click="generar"
-            >Generar</Button
-          >
-          <Button :disabled="!filas.length" @click="exportar('pdf')"
-            >PDF</Button
-          >
-          <Button :disabled="!filas.length" @click="exportar('xlsx')"
-            >Excel</Button
-          >
-        </Space>
-        <span v-if="generadoEn" class="text-xs text-gray-400">
+      <div class="space-y-3">
+        <div class="overflow-x-auto">
+          <Segmented
+            v-model:value="tipo"
+            :options="TIPOS"
+            class="w-max"
+            @change="generar"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+            <div class="grid w-full gap-3 sm:w-auto sm:grid-cols-3">
+              <label class="grid gap-1">
+                <span>Desde</span>
+                <Input v-model:value="filtro.desde" type="date" />
+              </label>
+              <label class="grid gap-1">
+                <span>Hasta</span>
+                <Input v-model:value="filtro.hasta" type="date" />
+              </label>
+              <label class="grid gap-1">
+                <span>Sesión de caja</span>
+                <InputNumber
+                  v-model:value="filtro.idSesionCaja"
+                  :min="1"
+                  :precision="0"
+                  placeholder="Todas"
+                  style="width: 100%"
+                />
+              </label>
+            </div>
+            <Button type="primary" :loading="cargando" @click="generar">
+              Generar
+            </Button>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <Button :disabled="!filas.length" @click="exportar('pdf')">
+              PDF
+            </Button>
+            <Button :disabled="!filas.length" @click="exportar('xlsx')">
+              Excel
+            </Button>
+          </div>
+        </div>
+
+        <p v-if="generadoEn" class="text-xs text-muted-foreground">
           Generado {{ formatearFechaHora(generadoEn) }}
-        </span>
-      </Space>
+        </p>
+      </div>
     </Card>
 
     <Card>
@@ -277,5 +288,5 @@ onMounted(() => {
         </template>
       </Table>
     </Card>
-  </Space>
+  </div>
 </template>

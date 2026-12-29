@@ -56,6 +56,9 @@ Añade pruebas Vitest para utilidades nuevas y para la lógica no trivial (mapeo
 - [ ] Dinero y cantidades con los formateadores.
 - [ ] `Idempotency-Key` en escrituras confirmadas.
 - [ ] Errores mostrados con `problem+json`.
+- [ ] La jerarquía de acciones, los colores semánticos y los paneles desplegados se distinguen en los estados del flujo.
+- [ ] Las confirmaciones y los avisos transitorios del flujo siguen el patrón de [notificaciones operativas](references/diseno-ui-ux.md#notificaciones-operativas).
+- [ ] Los modales y diálogos del alcance siguen el patrón de encabezado, cierre y acciones de la guía de formularios.
 - [ ] Typecheck delegado al usuario y pruebas acotadas reportadas.
 - [ ] Sin cambios en `packages/`, `internal/` ni `node_modules/`.
 
@@ -67,9 +70,9 @@ Descarta respuestas tardías al cambiar sucursal y conserva la clave al reintent
 
 Para crear, rediseñar o revisar una pantalla, identifica quién la usa, qué necesita reconocer al entrar y cuál es su siguiente acción autorizada. Revisa ruta, layout y componentes locales. Conserva contratos, permisos y vocabulario de Yaps.
 
-- Consulta [Diseño y accesibilidad](references/diseno-ui-ux.md) para cambios visuales o de interacción.
+- Aplica [Diseño y accesibilidad](references/diseno-ui-ux.md) al construir UI nueva y al mejorar UI existente. Antes de entregar, revisa los componentes del alcance y corrige los desvíos del patrón.
 - Para búsquedas, filtros y acciones por fila, añade [Tablas y listados](references/tablas-y-listados.md).
-- Para altas, edición y validación, añade [Formularios y modales](references/formularios-y-modales.md).
+- Para altas, edición, validación y cualquier modal o diálogo, consulta [Formularios y modales](references/formularios-y-modales.md). Aplica el patrón al crear, modificar o revisar uno. Corrige los desvíos en los diálogos incluidos en la tarea.
 - Para venta táctil, cobro y revisión de efectivo, añade [Punto de venta y caja](references/punto-de-venta.md).
 
 Las rutas de vistas de estas guías parten de `frontend/apps/web-antd/src/views/restaurante/`. Si solo cambia la capa API, omite las guías visuales. Separa en el informe lo observado en navegador de lo deducido del código. Indica tamaños, temas, estados y recorridos probados y pendientes.

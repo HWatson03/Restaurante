@@ -4,6 +4,7 @@
  * exigen cabecera `Idempotency-Key`; se genera una por envío.
  */
 import { requestClient } from '#/api/request';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 
 export interface Saldo {
   disponible: number;
@@ -51,8 +52,8 @@ export interface DetalleConteo {
 }
 
 /** Cabecera de idempotencia para cada envío de escritura. */
-const idempotencia = () => ({
-  headers: { 'Idempotency-Key': crypto.randomUUID() },
+const idempotencia = (clave = nuevaClaveIdempotencia()) => ({
+  headers: { 'Idempotency-Key': clave },
 });
 
 const base = (idSucursal: number, idProducto: number) =>
@@ -153,11 +154,12 @@ export const listarAlertas = (idSucursal: number) =>
 export const iniciarConteo = (
   idSucursal: number,
   body: { idProductos: number[]; motivo: string },
+  clave?: string,
 ) =>
   requestClient.post<Conteo>(
     `/v1/inventario/sucursales/${idSucursal}/conteos`,
     body,
-    idempotencia(),
+    idempotencia(clave),
   );
 
 export const contarArticulo = (

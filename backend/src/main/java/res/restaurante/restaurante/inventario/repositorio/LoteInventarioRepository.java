@@ -4,27 +4,57 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Sort;
-import jakarta.persistence.LockModeType;
 import res.restaurante.restaurante.inventario.entidad.LoteInventario;
 
 public interface LoteInventarioRepository extends JpaRepository<LoteInventario,Long> {
     @Query(value="SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(concat(:branch,':',:product),471120))",nativeQuery=true)
     Integer bloquearArticulo(@Param("branch") Long branch,@Param("product") Long product);
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select l from LoteInventario l where l.idSucursal=:branch and l.idProducto=:product and l.cantidadRestante>0 and (l.fechaVencimiento is null or l.fechaVencimiento>=:hoy) order by case when l.fechaVencimiento is null then 1 else 0 end,l.fechaVencimiento,l.fechaRecepcion,l.idLoteInventario")
+    @Query(value = """
+            SELECT l.*
+            FROM lotes_inventario l
+            WHERE l.id_sucursal = :branch
+              AND l.id_producto = :product
+              AND l.cantidad_restante > 0
+              AND (l.fecha_vencimiento IS NULL OR l.fecha_vencimiento >= :hoy)
+            ORDER BY l.fecha_vencimiento ASC NULLS LAST, l.fecha_recepcion, l.id_lote_inventario
+            FOR UPDATE
+            """, nativeQuery = true)
     List<LoteInventario> lotesDisponiblesParaActualizar(@Param("branch") Long branch,@Param("product") Long product,@Param("hoy") LocalDate hoy);
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select l from LoteInventario l where l.idSucursal=:branch and l.idProducto=:product and l.cantidadRestante>0 order by case when l.fechaVencimiento is null then 1 else 0 end,l.fechaVencimiento,l.fechaRecepcion,l.idLoteInventario")
+    @Query(value = """
+            SELECT l.*
+            FROM lotes_inventario l
+            WHERE l.id_sucursal = :branch
+              AND l.id_producto = :product
+              AND l.cantidad_restante > 0
+            ORDER BY l.fecha_vencimiento ASC NULLS LAST, l.fecha_recepcion, l.id_lote_inventario
+            FOR UPDATE
+            """, nativeQuery = true)
     List<LoteInventario> lotesFisicosParaActualizar(@Param("branch") Long branch,@Param("product") Long product);
-    @Query("select coalesce(sum(l.cantidadRestante),0) from LoteInventario l where l.idSucursal=:branch and l.idProducto=:product")
+    @Query(value = """
+            SELECT coalesce(sum(l.cantidad_restante),0)
+            FROM lotes_inventario l
+            WHERE l.id_sucursal = :branch
+              AND l.id_producto = :product
+            """, nativeQuery = true)
     BigDecimal saldoFisico(@Param("branch") Long branch,@Param("product") Long product);
-    @Query("select coalesce(sum(l.cantidadRestante),0) from LoteInventario l where l.idSucursal=:branch and l.idProducto=:product and (l.fechaVencimiento is null or l.fechaVencimiento>=:hoy)")
+    @Query(value = """
+            SELECT coalesce(sum(l.cantidad_restante),0)
+            FROM lotes_inventario l
+            WHERE l.id_sucursal = :branch
+              AND l.id_producto = :product
+              AND (l.fecha_vencimiento IS NULL OR l.fecha_vencimiento >= :hoy)
+            """, nativeQuery = true)
     BigDecimal saldoVigente(@Param("branch") Long branch,@Param("product") Long product,@Param("hoy") LocalDate hoy);
-    @Query("select coalesce(sum(l.cantidadRestante),0) from LoteInventario l where l.idSucursal=:branch and l.idProducto=:product and l.fechaVencimiento<:hoy")
+    @Query(value = """
+            SELECT coalesce(sum(l.cantidad_restante),0)
+            FROM lotes_inventario l
+            WHERE l.id_sucursal = :branch
+              AND l.id_producto = :product
+              AND l.fecha_vencimiento < :hoy
+            """, nativeQuery = true)
     BigDecimal saldoVencido(@Param("branch") Long branch,@Param("product") Long product,@Param("hoy") LocalDate hoy);
     List<LoteInventario> findAllByIdSucursalAndFechaVencimientoBetweenAndCantidadRestanteGreaterThanOrderByFechaVencimientoAsc(
             Long branch,LocalDate desde,LocalDate hasta,BigDecimal cantidad);

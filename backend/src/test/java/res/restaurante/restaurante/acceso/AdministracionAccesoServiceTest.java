@@ -47,8 +47,14 @@ class AdministracionAccesoServiceTest {
         datos = mock(AccesoRepository.class);
         acceso = mock(AccesoService.class);
         encoder = mock(PasswordEncoder.class);
-        servicio = new AdministracionAccesoService(usuarios, personas, sucursales, roles, datos,
-                encoder, acceso);
+        var auditoria = new AuditoriaAccesoService(datos);
+        var permisos = new AutorizacionAdministrativaService(usuarios, sucursales, roles, datos, acceso);
+        var gestionRoles = new RolService(usuarios, roles, datos, acceso, auditoria, permisos);
+        var gestionSucursales = new SucursalService(usuarios, sucursales, roles, datos, auditoria, permisos, gestionRoles);
+        var gestionUsuarios = new UsuarioService(usuarios, personas, sucursales, roles, datos, encoder,
+                auditoria, permisos, gestionRoles);
+        servicio = new AdministracionAccesoService(usuarios, roles, datos, acceso, auditoria, permisos,
+                gestionRoles, gestionSucursales, gestionUsuarios);
         admin = new JwtUser(1L, "admin", "session", "00000000-0000-0000-0000-000000000001", 1L, 0L);
         rol = new Rol("Administrador", "Administración");
         when(acceso.permisos(1L, 1L)).thenReturn(Set.of("roles.administrar"));

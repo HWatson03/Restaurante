@@ -13,7 +13,14 @@ public interface ReservaInventarioRepository extends JpaRepository<ReservaInvent
     Optional<ReservaInventario> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
     Optional<ReservaInventario> findByIdReservaInventarioAndIdSucursal(Long id,Long branch);
     Optional<ReservaInventario> findByIdReservaInventarioAndIdSucursalAndIdProducto(Long id,Long branch,Long product);
-    @Query("select coalesce(sum(r.cantidad),0) from ReservaInventario r where r.idSucursal=:branch and r.idProducto=:product and r.estado='ACTIVA' and r.fechaExpiracion>:now")
+    @Query(value = """
+            SELECT coalesce(sum(r.cantidad),0)
+            FROM reservas_inventario r
+            WHERE r.id_sucursal = :branch
+              AND r.id_producto = :product
+              AND r.estado = 'ACTIVA'
+              AND r.fecha_expiracion > :now
+            """, nativeQuery = true)
     BigDecimal cantidadActiva(@Param("branch") Long branch,@Param("product") Long product,@Param("now") Instant now);
     List<ReservaInventario> findAllByIdSucursalAndIdProductoAndEstadoAndFechaExpiracionLessThanEqual(Long branch,Long product,String state,Instant now);
 }

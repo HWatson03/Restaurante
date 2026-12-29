@@ -3,7 +3,10 @@ import type { TableColumnsType } from 'ant-design-vue';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
+import { IconifyIcon } from '@vben/icons';
+
 import {
+  Alert,
   Button,
   Card,
   Checkbox,
@@ -19,10 +22,13 @@ import {
   Switch,
   Table,
   Tag,
+  Textarea,
+  theme,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/catalogo';
 import { useSesionStore } from '#/store/sesion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import {
   ejecutar,
   formatearMonto,
@@ -31,12 +37,22 @@ import {
 } from '#/utils/restaurante';
 import { nombreVariante } from '#/utils/venta';
 
+import EditorReceta from '../EditorReceta.vue';
+
 defineOptions({ name: 'CatalogoProductos' });
+
+const pestanaActiva = usePestanaActiva();
+const { token: tokensAntd } = theme.useToken();
 
 const sesion = useSesionStore();
 const puedeEditar = computed(() => sesion.tiene('menu.editar'));
 const puedeAgotar = computed(() => sesion.tiene('menu.agotados.editar'));
 const puedePrecios = computed(() => sesion.tiene('menu.precios.editar'));
+const puedeCrearReceta = computed(() => sesion.tiene('recetas.crear'));
+const puedeGestionarReceta = computed(() =>
+  sesion.tiene('recetas.consultar') &&
+  sesion.tieneAlguno(['recetas.crear', 'recetas.editar']),
+);
 
 const TIPOS: { etiqueta: string; valor: api.TipoProducto }[] = [
   { etiqueta: 'Plato', valor: 'PLATO' },
@@ -50,23 +66,28 @@ const TIPOS: { etiqueta: string; valor: api.TipoProducto }[] = [
 
 const categorias = ref<api.Categoria[]>([]);
 const unidades = ref<api.Unidad[]>([]);
+const cargandoAuxiliares = ref(false);
 
 async function cargarAuxiliares() {
   if (sesion.idSucursal === null) return;
   const idSucursal = sesion.idSucursal;
+  cargandoAuxiliares.value = true;
   const [cats, uns] = await Promise.all([
     intentar(() => api.listarCategorias(idSucursal)),
     intentar(() => api.listarUnidades(idSucursal)),
   ]);
-  categorias.value = cats ?? [];
-  unidades.value = uns ?? [];
+  if (idSucursal === sesion.idSucursal) {
+    categorias.value = cats ?? [];
+    unidades.value = uns ?? [];
+  }
+  cargandoAuxiliares.value = false;
 }
 
 /* ---------- Listado ---------- */
 
 const cargando = ref(false);
 const pagina = ref(0);
-const tamano = ref(20);
+const tamanoPagina = ref(20);
 const listado = ref<api.Producto[]>([]);
 const totalElementos = ref(0);
 
@@ -77,7 +98,7 @@ async function cargar() {
     api.listarProductos({
       idSucursal: requerir(sesion.idSucursal),
       pagina: pagina.value,
-      tamano: tamano.value,
+      tamano: tamanoPagina.value,
     }),
   );
   if (res) {
@@ -98,8 +119,26 @@ const columnas: TableColumnsType<api.Producto> = [
 /* ---------- Alta / edición ---------- */
 
 const modal = ref(false);
+const modalCategoria = ref(false);
+const guardandoCategoria = ref(false);
+const confirmarDescarte = ref(false);
+const confirmarDescarteCategoria = ref(false);
+const formCategoria = reactive({ descripcion: '', nombre: '' });
 const editando = ref<api.Producto | null>(null);
 const guardando = ref(false);
+const productoConRecetaPendiente = ref<api.Producto>();
+const editorReceta = ref<{ nueva: boolean; producto: api.Producto }>();
+const objetivosReceta = computed(() => {
+  const producto = editorReceta.value?.producto;
+  if (!producto) return [];
+  if (producto.variantes.length === 0) {
+    return [{ idVariante: null, nombre: producto.nombre }];
+  }
+  return producto.variantes.filter((v) => v.activa).map((v) => ({
+    idVariante: v.idVarianteProducto,
+    nombre: `${producto.nombre} · ${v.nombre}`,
+  }));
+});
 const form = reactive({
   descripcion: '',
   idCategoriaMenu: undefined as number | undefined,
@@ -111,6 +150,7 @@ const form = reactive({
   precioSalon: null as null | number,
   tipo: 'PLATO' as api.TipoProducto,
 });
+let formularioInicial = '';
 
 function abrir(producto?: api.Producto) {
   editando.value = producto ?? null;
@@ -125,10 +165,83 @@ function abrir(producto?: api.Producto) {
     precioSalon: null,
     tipo: producto?.tipo ?? 'PLATO',
   });
+  formularioInicial = JSON.stringify(form);
+  confirmarDescarte.value = false;
   modal.value = true;
 }
 
-async function guardar() {
+function solicitarCierreProducto() {
+  if (guardando.value || modalCategoria.value) return;
+  if (JSON.stringify(form) === formularioInicial) {
+    cerrarModalProducto();
+  } else {
+    confirmarDescarte.value = true;
+  }
+}
+
+function cerrarModalProducto() {
+  confirmarDescarte.value = false;
+  modal.value = false;
+}
+
+function abrirCategoria() {
+  Object.assign(formCategoria, { descripcion: '', nombre: '' });
+  confirmarDescarteCategoria.value = false;
+  modalCategoria.value = true;
+}
+
+function solicitarCierreCategoria() {
+  if (guardandoCategoria.value) return;
+  if (formCategoria.nombre.trim() || formCategoria.descripcion.trim()) {
+    confirmarDescarteCategoria.value = true;
+  } else {
+    cerrarModalCategoria();
+  }
+}
+
+function cerrarModalCategoria() {
+  confirmarDescarteCategoria.value = false;
+  modalCategoria.value = false;
+}
+
+async function guardarCategoria() {
+  const idSucursal = sesion.idSucursal;
+  const nombre = formCategoria.nombre.trim();
+  if (
+    guardandoCategoria.value ||
+    confirmarDescarteCategoria.value ||
+    !nombre ||
+    idSucursal === null ||
+    !puedeEditar.value
+  ) return;
+
+  guardandoCategoria.value = true;
+  const categoria = await intentar(() =>
+    api.crearCategoria(idSucursal, {
+      descripcion: formCategoria.descripcion.trim() || undefined,
+      nombre,
+    }),
+  );
+  guardandoCategoria.value = false;
+  if (!categoria || sesion.idSucursal !== idSucursal) return;
+
+  categorias.value = [...categorias.value, categoria].sort((a, b) =>
+    a.nombre.localeCompare(b.nombre, 'es'),
+  );
+  form.idCategoriaMenu = categoria.idCategoriaMenu;
+  cerrarModalCategoria();
+}
+
+function continuarConReceta() {
+  const producto = productoConRecetaPendiente.value;
+  productoConRecetaPendiente.value = undefined;
+  if (producto && sesion.idSucursal === producto.idSucursal && puedeCrearReceta.value) {
+    editorReceta.value = { nueva: true, producto };
+  }
+}
+
+async function guardar(crearReceta = false) {
+  if (guardando.value) return;
   if (!form.nombre.trim() || sesion.idSucursal === null) {
     message.warning('El nombre es obligatorio.');
     return;
@@ -159,9 +272,12 @@ async function guardar() {
         }),
   );
   guardando.value = false;
-  if (res) {
+  if (res && sesion.idSucursal === idSucursal) {
     message.success('Producto guardado');
-    modal.value = false;
+    if (crearReceta && res.tipo === 'PLATO' && puedeCrearReceta.value) {
+      productoConRecetaPendiente.value = res;
+    }
+    cerrarModalProducto();
     await cargar();
   }
 }
@@ -216,14 +332,16 @@ const drawer = ref(false);
 const productoVariantes = ref<api.Producto | null>(null);
 const canalesPrecio: api.CanalPrecio[] = ['SALON', 'DELIVERY'];
 const nuevaVariante = ref('');
-const tamano = ref('');
+const tamanoVariante = ref('');
 const preciosPendientes = reactive<Record<string, null | number>>({});
 const guardandoPrecio = ref(false);
-const nombreCompleto = computed(() => nombreVariante(nuevaVariante.value, tamano.value));
+const nombreCompleto = computed(() =>
+  nombreVariante(nuevaVariante.value, tamanoVariante.value),
+);
 
 function abrirVariantes(producto: api.Producto) {
   nuevaVariante.value = '';
-  tamano.value = '';
+  tamanoVariante.value = '';
   for (const clave of Object.keys(preciosPendientes)) delete preciosPendientes[clave];
   productoVariantes.value = producto;
   drawer.value = true;
@@ -348,7 +466,7 @@ Nuevo producto
       :loading="cargando"
       :pagination="{
         current: pagina + 1,
-        pageSize: tamano,
+        pageSize: tamanoPagina,
         total: totalElementos,
         showSizeChanger: false,
         onChange: (p: number) => {
@@ -395,6 +513,19 @@ Variantes y precios
               >
 Editar
 </Button>
+            <Button
+              v-if="
+                puedeGestionarReceta &&
+                record.tipo === 'PLATO' &&
+                record.activo &&
+                !record.archivado &&
+                (!record.variantes.length || record.variantes.some((v: api.Variante) => v.activa))
+              "
+              size="small"
+              @click="editorReceta = { nueva: false, producto: record as api.Producto }"
+            >
+              Receta
+            </Button>
             <Switch
               v-if="puedeEditar"
               size="small"
@@ -427,18 +558,41 @@ Editar
 
     <!-- Alta / edición -->
     <Modal
-      v-model:open="modal"
-      :title="editando ? 'Editar producto' : 'Nuevo producto'"
-      :confirm-loading="guardando"
-      ok-text="Guardar"
-      cancel-text="Cancelar"
-      width="640px"
-      @ok="guardar"
+      :open="pestanaActiva && modal"
+      :after-close="continuarConReceta"
+      :closable="false"
+      :keyboard="!guardando && !modalCategoria"
+      :mask-closable="false"
+      width="760px"
+      wrap-class-name="modal-edicion-catalogo"
+      centered
+      @update:open="solicitarCierreProducto"
     >
-      <Space direction="vertical" :size="12" style="width: 100%">
-        <label>Nombre *<Input v-model:value="form.nombre" :maxlength="160" /></label>
-        <label>
-          Tipo *
+      <template #title>
+        <div class="flex min-h-8 items-center justify-between gap-4">
+          <span class="text-base font-semibold">
+            {{ editando ? 'Editar producto' : 'Nuevo producto' }}
+          </span>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            title="Cerrar"
+            :disabled="guardando || modalCategoria"
+            class="cerrar-modal-catalogo"
+            @click="solicitarCierreProducto"
+          >
+            <IconifyIcon aria-hidden="true" class="size-5" icon="lucide:x" />
+          </button>
+        </div>
+      </template>
+
+      <div class="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+        <label class="grid gap-1.5 sm:col-span-2">
+          <span>Nombre *</span>
+          <Input v-model:value="form.nombre" :maxlength="160" />
+        </label>
+        <label class="grid min-w-0 content-start gap-1.5">
+          <span>Tipo *</span>
           <Select
             v-model:value="form.tipo"
             :disabled="!!editando"
@@ -449,10 +603,24 @@ Editar
             }}</SelectOption>
           </Select>
         </label>
-        <label>
-          Categoría
+        <div class="grid min-w-0 content-start gap-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-x-2">
+            <label for="producto-categoria">Categoría</label>
+            <Button
+              v-if="puedeEditar"
+              type="link"
+              size="small"
+              class="!px-0"
+              :disabled="guardando || cargandoAuxiliares"
+              @click="abrirCategoria"
+            >
+              Nueva categoría
+            </Button>
+          </div>
           <Select
+            id="producto-categoria"
             v-model:value="form.idCategoriaMenu"
+            aria-describedby="producto-categoria-ayuda"
             allow-clear
             style="width: 100%"
             placeholder="Sin categoría"
@@ -461,16 +629,21 @@ Editar
               v-for="c in categorias"
               :key="c.idCategoriaMenu"
               :value="c.idCategoriaMenu"
-              >{{ c.nombre }}</SelectOption>
+            >
+              {{ c.nombre }}
+            </SelectOption>
           </Select>
-        </label>
-        <label>
-          Unidad base (inventario)
+          <p id="producto-categoria-ayuda" class="text-xs text-muted-foreground">
+            Agrupa productos en el menú, por ejemplo, Bebidas, Platos principales o Postres.
+          </p>
+        </div>
+        <label class="grid min-w-0 gap-1.5">
+          <span>Cómo se cuenta el stock</span>
           <Select
             v-model:value="form.idUnidadBase"
             allow-clear
             style="width: 100%"
-            placeholder="No controla inventario"
+            placeholder="Elegir cómo se cuenta"
           >
             <SelectOption
               v-for="u in unidades"
@@ -478,49 +651,178 @@ Editar
               :value="u.idUnidadMedida"
               >{{ u.nombre }} ({{ u.simbolo }})</SelectOption>
           </Select>
-        </label>
-        <label>Descripción<Input v-model:value="form.descripcion" :maxlength="600" /></label>
-        <Checkbox v-model:checked="form.permiteDevolucion">
-Permite devolución
-</Checkbox>
-        <Checkbox v-model:checked="form.permiteReposicion">
-Permite reposición
-</Checkbox>
-        <template v-if="!editando && form.tipo !== 'INSUMO'">
-          <Space wrap>
-            <label>
-              Precio salón (Bs)
-              <InputNumber
-                :value="form.precioSalon ?? undefined"
-                :min="0"
-                @change="(v) => (form.precioSalon = aNumero(v))"
-                :precision="2"
-                style="width: 150px"
-              />
-            </label>
-            <label>
-              Precio delivery (Bs, opcional)
-              <InputNumber
-                :value="form.precioDelivery ?? undefined"
-                :min="0"
-                @change="(v) => (form.precioDelivery = aNumero(v))"
-                :precision="2"
-                :disabled="form.precioSalon === null"
-                style="width: 170px"
-              />
-            </label>
-          </Space>
-          <span>
-            Sin receta: el plato se vende con su precio pero no descuenta insumos.
-            Puede cargar la receta después en Recetas.
+          <span class="text-xs text-muted-foreground">
+            Ejemplos: pollo entero por unidad, harina por kilo o aceite por
+            litro. Los insumos requieren una medida.
           </span>
+        </label>
+        <label class="grid gap-1.5 sm:col-span-2">
+          <span>Descripción</span>
+          <Textarea v-model:value="form.descripcion" :maxlength="600" :rows="3" />
+        </label>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 sm:col-span-2">
+          <Checkbox v-model:checked="form.permiteDevolucion">
+            Permite devolución
+          </Checkbox>
+          <Checkbox v-model:checked="form.permiteReposicion">
+            Permite reposición
+          </Checkbox>
+        </div>
+        <template v-if="!editando && form.tipo !== 'INSUMO'">
+          <label class="grid min-w-0 gap-1.5">
+            <span>Precio salón (Bs)</span>
+            <InputNumber
+              :value="form.precioSalon ?? undefined"
+              :min="0"
+              :precision="2"
+              style="width: 100%"
+              @change="(v) => (form.precioSalon = aNumero(v))"
+            />
+          </label>
+          <label class="grid min-w-0 gap-1.5">
+            <span>Precio delivery (Bs, opcional)</span>
+            <InputNumber
+              :value="form.precioDelivery ?? undefined"
+              :min="0"
+              :precision="2"
+              :disabled="form.precioSalon === null"
+              style="width: 100%"
+              @change="(v) => (form.precioDelivery = aNumero(v))"
+            />
+          </label>
+          <Alert
+            v-if="form.tipo === 'PLATO'"
+            class="sm:col-span-2"
+            type="info"
+            show-icon
+            message="Un plato sin receta se puede vender, pero la venta no descuenta sus insumos."
+          />
         </template>
-      </Space>
+      </div>
+      <template #footer>
+        <div v-if="confirmarDescarte" class="space-y-3">
+          <Alert
+            type="warning"
+            show-icon
+            message="¿Descartar los cambios sin guardar?"
+          />
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button @click="confirmarDescarte = false">Seguir editando</Button>
+            <Button danger @click="cerrarModalProducto">Descartar cambios</Button>
+          </div>
+        </div>
+        <div v-else class="flex flex-wrap justify-end gap-2">
+          <Button
+            :type="!editando && form.tipo === 'PLATO' && puedeCrearReceta ? 'default' : 'primary'"
+            :loading="guardando"
+            @click="guardar()"
+          >
+            Guardar
+          </Button>
+          <Button
+            v-if="!editando && form.tipo === 'PLATO' && puedeCrearReceta"
+            type="primary"
+            :loading="guardando"
+            @click="guardar(true)"
+          >
+            Guardar y crear receta
+          </Button>
+        </div>
+      </template>
     </Modal>
+
+    <Modal
+      :open="pestanaActiva && modal && modalCategoria"
+      :closable="false"
+      :keyboard="!guardandoCategoria"
+      :mask-closable="false"
+      :z-index="tokensAntd.zIndexPopupBase + 1"
+      wrap-class-name="modal-edicion-catalogo"
+      centered
+      @update:open="solicitarCierreCategoria"
+    >
+      <template #title>
+        <div class="flex min-h-8 items-center justify-between gap-4">
+          <span class="text-base font-semibold">Nueva categoría</span>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            title="Cerrar"
+            :disabled="guardandoCategoria"
+            class="cerrar-modal-catalogo"
+            @click="solicitarCierreCategoria"
+          >
+            <IconifyIcon aria-hidden="true" class="size-5" icon="lucide:x" />
+          </button>
+        </div>
+      </template>
+
+      <div class="grid gap-3">
+        <p class="text-sm text-muted-foreground">
+          Una categoría agrupa productos en el menú, por ejemplo, Bebidas,
+          Platos principales o Postres.
+        </p>
+        <label class="grid gap-1.5">
+          <span>Nombre *</span>
+          <Input
+            v-model:value="formCategoria.nombre"
+            :maxlength="100"
+            :disabled="guardandoCategoria"
+            @press-enter="guardarCategoria"
+          />
+        </label>
+        <label class="grid gap-1.5">
+          <span>Descripción (opcional)</span>
+          <Textarea
+            v-model:value="formCategoria.descripcion"
+            :maxlength="240"
+            :disabled="guardandoCategoria"
+            :rows="2"
+          />
+        </label>
+      </div>
+      <template #footer>
+        <div v-if="confirmarDescarteCategoria" class="space-y-3">
+          <Alert
+            type="warning"
+            show-icon
+            message="¿Descartar los cambios sin guardar?"
+          />
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button @click="confirmarDescarteCategoria = false">
+              Seguir editando
+            </Button>
+            <Button danger @click="cerrarModalCategoria">Descartar cambios</Button>
+          </div>
+        </div>
+        <Button
+          v-else
+          type="primary"
+          :disabled="!formCategoria.nombre.trim()"
+          :loading="guardandoCategoria"
+          @click="guardarCategoria"
+        >
+          Crear categoría
+        </Button>
+      </template>
+    </Modal>
+
+    <EditorReceta
+      v-if="editorReceta && editorReceta.producto.idSucursal === sesion.idSucursal"
+      :open="pestanaActiva"
+      :id-producto="editorReceta.producto.idProducto"
+      :id-sucursal="editorReceta.producto.idSucursal"
+      :nombre="editorReceta.producto.nombre"
+      :nueva="editorReceta.nueva"
+      :objetivos="objetivosReceta"
+      @cerrar="editorReceta = undefined"
+      @guardada="editorReceta = undefined"
+    />
 
     <!-- Variantes y precios -->
     <Drawer
-      v-model:open="drawer"
+      :open="pestanaActiva && drawer"
+      @update:open="drawer = $event"
       :title="`Variantes · ${productoVariantes?.nombre ?? ''}`"
       width="640"
     >
@@ -532,7 +834,7 @@ Permite reposición
               <Input v-model:value="nuevaVariante" placeholder="Ej. Pecho" :maxlength="100" />
             </label>
             <label>Tamaño opcional
-              <Input v-model:value="tamano" placeholder="Ej. Grande" :maxlength="96" />
+              <Input v-model:value="tamanoVariante" placeholder="Ej. Grande" :maxlength="96" />
             </label>
           </div>
           <Button type="primary" :disabled="!nuevaVariante.trim() || nombreCompleto.length > 100" @click="agregarVariante">
@@ -592,3 +894,54 @@ Permite reposición
     </Drawer>
   </Card>
 </template>
+
+<style scoped>
+:global(.modal-edicion-catalogo .ant-modal-content) {
+  padding: 0;
+}
+
+:global(.modal-edicion-catalogo .ant-modal-header) {
+  margin: 0;
+  padding: 0.75rem 1.5rem;
+  border-block-end: 1px solid hsl(var(--border));
+  background: hsl(var(--accent));
+}
+
+:global(.modal-edicion-catalogo .ant-modal-body) {
+  padding: 1.25rem 1.5rem;
+}
+
+:global(.modal-edicion-catalogo .ant-modal-footer) {
+  margin: 0;
+  padding: 0.75rem 1.5rem;
+  border-block-start: 1px solid hsl(var(--border));
+}
+
+.cerrar-modal-catalogo {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid hsl(var(--border));
+  border-radius: 50%;
+  background: hsl(var(--background));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+  color: hsl(var(--foreground));
+}
+
+.cerrar-modal-catalogo:hover:not(:disabled) {
+  border-color: hsl(var(--foreground));
+  background: hsl(var(--accent));
+}
+
+.cerrar-modal-catalogo:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+.cerrar-modal-catalogo:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+</style>

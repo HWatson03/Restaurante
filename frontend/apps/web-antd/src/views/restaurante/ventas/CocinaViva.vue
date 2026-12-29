@@ -2,13 +2,15 @@
 import type { Producto } from '#/api/restaurante/catalogo';
 import type { Accion, EstadoCocina, Existencia, Operacion, Pendiente, Pieza } from '#/api/restaurante/cocina';
 
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { Alert, AutoComplete, Button, Card, Checkbox, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Tag } from 'ant-design-vue';
 
 import { registrarCocina } from '#/api/restaurante/cocina';
 import { useSesionStore } from '#/store/sesion';
 import { agruparPedidos, fichaReserva, rendimiento } from '#/utils/cocina';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { formatearFechaHora, intentar } from '#/utils/restaurante';
 
 const props = defineProps<{
@@ -22,6 +24,7 @@ const emit = defineEmits<{
   cobrar: [pedido: Pendiente[]];
   imprimir: [texto: string];
 }>();
+const pestanaActiva = usePestanaActiva();
 const sesion = useSesionStore();
 const titulos: Record<Accion,string> = {
   cancelar: 'Cancelar reserva', clasificar: 'Clasificar piezas libres', composicion: 'Presas por plato o combo', conteo: 'Contar piezas',
@@ -40,8 +43,12 @@ const conteo = ref<Existencia>();
 const motivo = ref('Conteo verificado');
 const buscar = ref('');
 const ahora = ref(Date.now());
-const reloj = window.setInterval(() => { ahora.value = Date.now(); }, 1000);
-onUnmounted(() => window.clearInterval(reloj));
+watch(pestanaActiva, (activa, _, limpiar) => {
+  if (!activa) return;
+  ahora.value = Date.now();
+  const reloj = window.setInterval(() => { ahora.value = Date.now(); }, 1000);
+  limpiar(() => window.clearInterval(reloj));
+}, { immediate: true });
 const variantes = computed(() => props.productos.flatMap(p =>
   p.variantes.filter(v => v.activa).map(v => ({ label: `${p.nombre} · ${v.nombre}`, value: v.idVarianteProducto })),
 ));
@@ -120,7 +127,7 @@ async function enviar(tipo: Accion, cuerpo: Operacion) {
   const sucursal = sesion.idSucursal;
   if (enviando.value || sucursal === null) return;
   const datos = JSON.stringify([sucursal,tipo,cuerpo]);
-  if (intento.datos !== datos) intento = {clave:crypto.randomUUID(),datos};
+  if (intento.datos !== datos) intento = {clave:nuevaClaveIdempotencia(),datos};
   enviando.value = true;
   const resp = await intentar(() => registrarCocina(sucursal,tipo,cuerpo,intento.clave));
   enviando.value = false;
@@ -238,7 +245,9 @@ function confirmar() {
     </Card>
   </div>
   <Modal
-v-model:open="abierto" :title="titulos[accion]" :width="660" :confirm-loading="enviando"
+      :open="pestanaActiva && abierto"
+      @update:open="abierto = $event"
+      :title="titulos[accion]" :width="660" :confirm-loading="enviando"
     :mask-closable="false" cancel-text="Cerrar" :ok-text="accion === 'composicion' && !piezas.length ? 'Desvincular' : 'Confirmar'" @ok="confirmar"
 >
     <div class="space-y-3 py-3">

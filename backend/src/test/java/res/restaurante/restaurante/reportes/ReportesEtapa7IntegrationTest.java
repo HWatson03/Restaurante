@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -72,12 +73,12 @@ class ReportesEtapa7IntegrationTest {
 
         byte[] invalid=excelDuplicado();
         int before=jdbc.queryForObject("SELECT count(*) FROM productos_catalogo WHERE id_sucursal=?",Integer.class,f.branch());
-        var result=importador.importar(f.actor(),f.branch(),new MockMultipartFile("archivo","repetido.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",invalid));
+        var result=importador.importar(f.actor(),f.branch(),archivo(invalid));
         assertFalse(result.aplicado());
         assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM productos_catalogo WHERE id_sucursal=?",Integer.class,f.branch()));
 
         var unit=catalogo.crearUnidad(f.actor(),f.branch(),new CatalogoDto.UnidadSolicitud("Mililitro","ml","VOLUMEN",3));
-        var valid=importador.importar(f.actor(),f.branch(),new MockMultipartFile("archivo","menu.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",excelValido(unit.idUnidadMedida(),f.suffix())));
+        var valid=importador.importar(f.actor(),f.branch(),archivo(excelValido(unit.idUnidadMedida(),f.suffix())));
         assertTrue(valid.aplicado(),valid.errores().toString());
         Long importedIngredient=jdbc.queryForObject("SELECT id_producto FROM productos_catalogo WHERE id_sucursal=? AND nombre=? AND tipo='INSUMO'",Long.class,f.branch(),"Jarabe "+f.suffix());
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM movimientos_inventario WHERE id_sucursal=? AND id_producto=? AND tipo='STOCK_INICIAL'",Integer.class,f.branch(),importedIngredient));
@@ -98,4 +99,8 @@ class ReportesEtapa7IntegrationTest {
     private byte[] excelValido(Long unit,String suffix) throws Exception {try(XSSFWorkbook w=new XSSFWorkbook();ByteArrayOutputStream out=new ByteArrayOutputStream()){String[][] headers={{"Menu","tipo","nombre","descripcion","idCategoriaMenu","idUnidadBase"},{"Variantes","tipoProducto","producto","variante","canal","precio"},{"Recetas","tipoProducto","producto","variante","insumo","cantidad","instrucciones"},{"StockInicial","tipoProducto","producto","cantidad","fechaVencimiento","codigoLote","referencia"}};for(String[] def:headers){var h=w.createSheet(def[0]).createRow(0);for(int i=1;i<def.length;i++)h.createCell(i-1).setCellValue(def[i]);}var menu=w.getSheet("Menu");var ingredient=menu.createRow(1);ingredient.createCell(0).setCellValue("INSUMO");ingredient.createCell(1).setCellValue("Jarabe "+suffix);ingredient.createCell(4).setCellValue(unit);var product=menu.createRow(2);product.createCell(0).setCellValue("PLATO");product.createCell(1).setCellValue("Bebida "+suffix);var variant=w.getSheet("Variantes").createRow(1);variant.createCell(0).setCellValue("PLATO");variant.createCell(1).setCellValue("Bebida "+suffix);variant.createCell(2).setCellValue("Vaso");variant.createCell(3).setCellValue("SALON");variant.createCell(4).setCellValue(12.5);var recipe=w.getSheet("Recetas").createRow(1);recipe.createCell(0).setCellValue("PLATO");recipe.createCell(1).setCellValue("Bebida "+suffix);recipe.createCell(2).setCellValue("Vaso");recipe.createCell(3).setCellValue("Jarabe "+suffix);recipe.createCell(4).setCellValue(5);recipe.createCell(5).setCellValue("Preparación de prueba");var stock=w.getSheet("StockInicial").createRow(1);stock.createCell(0).setCellValue("INSUMO");stock.createCell(1).setCellValue("Jarabe "+suffix);stock.createCell(2).setCellValue(20);stock.createCell(5).setCellValue("Carga fase 7");w.write(out);return out.toByteArray();}}
     private Fixture fixture(){String suffix=UUID.randomUUID().toString();Long persona=jdbc.queryForObject("INSERT INTO personas(nombres) VALUES (?) RETURNING id_persona",Long.class,"Prueba reportes");Long user=jdbc.queryForObject("INSERT INTO usuarios(nombre_usuario,id_persona,password_hash) VALUES (?,?,?) RETURNING id_usuario",Long.class,"reportes-"+suffix,persona,"hash-no-utilizable");Long branch=jdbc.queryForObject("INSERT INTO sucursales(nombre) VALUES (?) RETURNING id_sucursal",Long.class,"Sucursal reportes "+suffix);Long role=jdbc.queryForObject("SELECT id_rol FROM roles WHERE nombre='Administrador'",Long.class);jdbc.update("INSERT INTO asignaciones_usuario_sucursal(id_usuario,id_sucursal,id_rol,es_sucursal_operativa) VALUES (?,?,?,true)",user,branch,role);JwtUser actor=new JwtUser(user,"reportes-test","session","session-id",branch,0);SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));var unit=catalogo.crearUnidad(actor,branch,new CatalogoDto.UnidadSolicitud("Gramo","g","MASA",3));Long ingredient=jdbc.queryForObject("INSERT INTO productos_catalogo(id_sucursal,id_unidad_base,nombre,tipo) VALUES (?,?,?,'INSUMO') RETURNING id_producto",Long.class,branch,unit.idUnidadMedida(),"Harina "+suffix);Long product=jdbc.queryForObject("INSERT INTO productos_catalogo(id_sucursal,nombre,tipo,permite_devolucion) VALUES (?,?,'PLATO',true) RETURNING id_producto",Long.class,branch,"Plato "+suffix);Long variant=jdbc.queryForObject("INSERT INTO variantes_producto(id_producto,nombre) VALUES (?, 'Regular') RETURNING id_variante_producto",Long.class,product);catalogo.cambiarPrecio(actor,branch,product,variant,new CatalogoDto.PrecioSolicitud("SALON",new BigDecimal("10.00")));recetas.crearVersion(actor,branch,product,new CatalogoDto.RecetaSolicitud(variant,"Receta prueba",List.of(new CatalogoDto.ComponenteSolicitud(ingredient,new BigDecimal("5.000")))));return new Fixture(actor,branch,product,variant,ingredient,suffix);}
     private record Fixture(JwtUser actor,Long branch,Long product,Long variant,Long ingredient,String suffix){}
+
+    private static ArchivoEntrada archivo(byte[] contenido) {
+        return new ArchivoEntrada(contenido.length, new ByteArrayResource(contenido));
+    }
 }

@@ -4,6 +4,7 @@
  * Las escrituras exigen `Idempotency-Key`; se genera una por envío.
  */
 import { requestClient } from '#/api/request';
+import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 
 export type CanalVenta = 'DELIVERY' | 'SALON';
 export type MetodoPago = 'EFECTIVO' | 'QR';
@@ -87,7 +88,7 @@ export interface Devolucion {
   motivo: string;
 }
 
-const cabecera = (clave: string = crypto.randomUUID()) => ({
+const cabecera = (clave: string = nuevaClaveIdempotencia()) => ({
   headers: { 'Idempotency-Key': clave },
 });
 

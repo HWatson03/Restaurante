@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InventarioEtapa3IntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired InventarioService inventario;
+    @Autowired RecepcionInsumosService recepciones;
     @Autowired MockMvc mockMvc;
     @Autowired JwtService jwtService;
     @Autowired AccesoRepository accesos;
@@ -46,6 +47,50 @@ class InventarioEtapa3IntegrationTest {
     @AfterEach
     void limpiarContextoSeguridad() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @Transactional
+    void recepcionYDespieceConservanLaObservacionSinInflarElStock() {
+        Fixture f = fixture();
+        Long unidad = jdbc.queryForObject("""
+                INSERT INTO unidades_medida(id_sucursal,nombre,simbolo,tipo,escala)
+                VALUES (?, 'Unidad', 'ud', 'UNIDAD', 0) RETURNING id_unidad_medida
+                """, Long.class, f.branch());
+        Long pollo = crearInsumoPorUnidad(f, unidad, "Pollo entero");
+        Long ala = crearInsumoPorUnidad(f, unidad, "Ala");
+        Long milanesa = crearInsumoPorUnidad(f, unidad, "Milanesa");
+        inventario.registrarEntrada(f.actor(), f.branch(), pollo, lote("1", null, "stock-previo"), false);
+        var entrada = new RecepcionInsumosService.Solicitud(null, null, List.of(
+                new RecepcionInsumosService.Linea(pollo, null, BigDecimal.ONE, BigDecimal.ZERO, null),
+                new RecepcionInsumosService.Linea(ala, "Grande", new BigDecimal("20"), new BigDecimal("5"),
+                        "Llegaron con puro hueso")));
+        var recibida = recepciones.registrar(f.actor(), f.branch(), entrada, "recepcion-prueba");
+        assertEquals(recibida.idRecepcion(), recepciones.registrar(f.actor(), f.branch(), entrada,
+                "recepcion-prueba").idRecepcion());
+        assertEquals("inventory-test", recibida.recibidoPor());
+        assertEquals(0, new BigDecimal("15").compareTo(inventario.saldo(f.actor(), f.branch(), ala).disponible()));
+        assertEquals("Llegaron con puro hueso", recibida.detalles().get(1).motivo());
+        assertEquals("Grande", recibida.detalles().get(1).tamano());
+
+        var solicitud = new RecepcionInsumosService.Solicitud(recibida.detalles().getFirst().idDetalle(),
+                BigDecimal.ONE, List.of(new RecepcionInsumosService.Linea(milanesa, null, BigDecimal.ONE,
+                        BigDecimal.ZERO, null)));
+        var despiece = recepciones.registrar(f.actor(), f.branch(), solicitud, "despiece-prueba");
+        assertEquals(despiece.idRecepcion(), recepciones.registrar(f.actor(), f.branch(), solicitud,
+                "despiece-prueba").idRecepcion());
+        assertEquals(0, BigDecimal.ONE.compareTo(inventario.saldo(f.actor(), f.branch(), pollo).disponible()));
+        assertEquals(0, BigDecimal.ONE.compareTo(inventario.saldo(f.actor(), f.branch(), milanesa).disponible()));
+        assertEquals(despiece.idRecepcion(), recepciones.listar(f.actor(), f.branch(), 0).getFirst().idRecepcion());
+        assertThrows(ResponseStatusException.class, () ->
+                recepciones.registrar(f.actor(), f.branch(), entrada, "despiece-prueba"));
+    }
+
+    private Long crearInsumoPorUnidad(Fixture f, Long unidad, String nombre) {
+        return jdbc.queryForObject("""
+                INSERT INTO productos_catalogo(id_sucursal,id_unidad_base,nombre,tipo)
+                VALUES (?,?,?,'INSUMO') RETURNING id_producto
+                """, Long.class, f.branch(), unidad, nombre);
     }
 
     @Test

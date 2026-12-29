@@ -21,9 +21,12 @@ import {
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/acceso';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { ejecutar, intentar } from '#/utils/restaurante';
 
 defineOptions({ name: 'AdminRoles' });
+
+const pestanaActiva = usePestanaActiva();
 
 const cargando = ref(false);
 const roles = ref<api.RolRespuesta[]>([]);
@@ -188,7 +191,8 @@ onMounted(() => {
     </Table>
 
     <Modal
-      v-model:open="modal"
+      :open="pestanaActiva && modal"
+      @update:open="modal = $event"
       :title="editando ? `Editar rol · ${editando.nombre}` : 'Nuevo rol'"
       :confirm-loading="guardando"
       ok-text="Guardar"

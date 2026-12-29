@@ -17,9 +17,12 @@ import {
 
 import * as api from '#/api/restaurante/catalogo';
 import { useSesionStore } from '#/store/sesion';
+import { usePestanaActiva } from '#/utils/pestana-activa';
 import { ejecutar, intentar, requerir } from '#/utils/restaurante';
 
 defineOptions({ name: 'CatalogoCategorias' });
+
+const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeEditar = computed(() => sesion.tiene('menu.editar'));
@@ -147,7 +150,8 @@ Editar
     </Table>
 
     <Modal
-      v-model:open="modal"
+      :open="pestanaActiva && modal"
+      @update:open="modal = $event"
       :title="editando ? 'Editar categoría' : 'Nueva categoría'"
       :confirm-loading="guardando"
       ok-text="Guardar"

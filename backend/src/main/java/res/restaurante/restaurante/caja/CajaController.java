@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import res.restaurante.restaurante.config.api.ArchivoEntrada;
 import org.springframework.web.multipart.MultipartFile;
 import res.restaurante.restaurante.config.security.CurrentUser;
 import res.restaurante.restaurante.config.security.JwtUser;
@@ -102,7 +103,8 @@ import static res.restaurante.restaurante.caja.CajaDto.*;
     @PostMapping(value = "/sucursales/{idSucursal}/gastos/{idGasto}/comprobantes", consumes = "multipart/form-data")
     @ResponseStatus(HttpStatus.CREATED)
     public List<CajaDto.Comprobante> cargar(Authentication a, @PathVariable Long idSucursal, @PathVariable Long idGasto, @RequestPart("archivos") List<MultipartFile> files) {
-        return comprobantes.guardar(user(a), idSucursal, idGasto, files);
+        return comprobantes.guardar(user(a), idSucursal, idGasto, files.stream()
+                .map(f -> new ArchivoEntrada(f.getSize(), f)).toList());
     }
 
     @GetMapping("/sucursales/{idSucursal}/sesiones/{idSesion}/custodias")
