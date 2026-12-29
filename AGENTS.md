@@ -100,6 +100,7 @@ La fuente única es `.agents/skills/<nombre>/SKILL.md`. Claude Code y OpenCode t
 
 - Para varias capas usa `restaurante-feature-integral`. En una sola capa sigue la sección 5.
 - Por dominio usa el prefijo `restaurante-` con `seguridad`, `recetas`, `inventario`, `caja-revision`, `ventas-pagos`, `devoluciones` o `reportes`.
+- Para preparar mensajes de commit, crear commits o subir cambios al remoto usa `restaurante-git`. Respeta el alcance autorizado en el mensaje actual.
 - Para investigación usa `restaurante-diagnostico-incidentes`, `restaurante-auditoria`, `restaurante-base-datos`, `restaurante-integracion-api` o `restaurante-code-review` según la pregunta.
 - Verifica el estado actual con Git y Flyway. No asumas que un archivo sigue modificado o que una migración está libre por informes anteriores. Conserva los cambios ajenos y los archivos generados.
 

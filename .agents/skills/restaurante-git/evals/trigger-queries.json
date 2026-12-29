@@ -1,0 +1,30 @@
+[
+  {
+    "query": "Sube los cambios al remoto",
+    "should_trigger": true
+  },
+  {
+    "query": "Haz commit de inventario sin hacer push",
+    "should_trigger": true
+  },
+  {
+    "query": "¿Qué commits faltan por subir?",
+    "should_trigger": true
+  },
+  {
+    "query": "Dame un mensaje de commit para caja",
+    "should_trigger": true
+  },
+  {
+    "query": "Revisa el diff buscando errores de permisos",
+    "should_trigger": false
+  },
+  {
+    "query": "Sube una foto del producto",
+    "should_trigger": false
+  },
+  {
+    "query": "Cambia la validación de gastos",
+    "should_trigger": false
+  }
+]

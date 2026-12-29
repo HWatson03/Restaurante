@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yaps · Git y publicación"
+  short_description: "Prepara commits y sube cambios de Restaurante"
+  default_prompt: "Usa $restaurante-git para revisar la rama y los cambios pendientes antes de publicar."

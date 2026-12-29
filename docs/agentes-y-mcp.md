@@ -9,9 +9,11 @@ Abre la raíz de Restaurante como proyecto de confianza y revisa los comandos MC
 | [OpenCode](https://opencode.ai/docs/skills) | AGENTS.md y .opencode/skills enlazado a la fuente compartida | opencode.json |
 | [Antigravity y agy](https://antigravity.google/docs/customization-discovery/) | AGENTS.md y .agents/skills | .agents/plugins/yaps/mcp_config.json dentro del plugin local yaps |
 
-Reabre el proyecto o inicia una sesión nueva tras cambiar la configuración. Si se pide confianza o habilitación del plugin, revisa las rutas y acepta solo en tu proyecto local. La validación del plugin AGY cuenta solo las skills empaquetadas con él. Las 18 de Yaps se descubren por separado en el proyecto.
+Reabre el proyecto o inicia una sesión nueva tras cambiar la configuración. Si se pide confianza o habilitación del plugin, revisa las rutas y acepta solo en tu proyecto local. La validación del plugin AGY cuenta solo las skills empaquetadas con él. Las 19 skills de Yaps se descubren por separado en el proyecto.
 
 Si un cliente solo lee archivos, indícale «Lee AGENTS.md y .agents/skills/restaurante-caja-revision/SKILL.md antes de revisar la caja». Si no puede leer el repositorio ni admite MCP, estas configuraciones no lo conectan.
+
+Para publicar, pide por ejemplo «Usa `restaurante-git` para incluir todos los cambios y subirlos a la rama actual de `origin` en `HWatson03/Restaurante`». Para revisar sin publicar, pide «Indica qué commits faltan por subir y propón un mensaje sin modificar Git».
 
 ## Elegir la guía
 
