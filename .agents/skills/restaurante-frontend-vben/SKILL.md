@@ -5,7 +5,7 @@ description: "Trabajar en el frontend del restaurante (frontend/apps/web-antd, V
 
 # Frontend del restaurante (web-antd)
 
-Consulta `frontend/apps/web-antd/src/api/restaurante/ventas.ts` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`. Sigue `AGENTS.md` §§4–6. Para editar espera aprobación del plan. El usuario compila, ejecuta typecheck y build e inicia los servidores.
+Consulta `frontend/apps/web-antd/src/api/restaurante/ventas.ts` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`.
 
 Solo `frontend/apps/web-antd` es la aplicación del restaurante. Los paquetes `frontend/packages/*` y `frontend/internal/*` son la plantilla base: no los modifiques salvo que el usuario lo pida explícitamente.
 
@@ -39,12 +39,7 @@ Solo `frontend/apps/web-antd` es la aplicación del restaurante. Los paquetes `f
 
 ## 4. Pruebas y verificación
 
-Desde `frontend/`:
-
-- Pruebas de un archivo o carpeta: `pnpm exec vitest run --dom apps/web-antd/src/<archivo.test.ts>` (o la ruta concreta).
-- Typecheck manual del usuario: `pnpm --filter @vben/web-antd typecheck`.
-- Lint y formato de los archivos tocados: `pnpm exec eslint <archivos>`, y `pnpm format` si el usuario lo pide, porque modifica archivos.
-- Arranque manual del usuario: `pnpm dev:antd` y revisar la pantalla. Si no puedes abrir el navegador, dilo; no afirmes que la UI funciona sin haberla visto.
+Deja los comandos aplicables al usuario según AGENTS.md §6.
 
 Añade pruebas Vitest para utilidades nuevas y para la lógica no trivial (mapeo de errores, cálculo de permisos efectivos en el store). Ubicación: `__tests__/` junto al módulo, o `*.test.ts`.
 

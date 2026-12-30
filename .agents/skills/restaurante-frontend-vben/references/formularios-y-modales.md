@@ -5,7 +5,7 @@
 Aplica este patrón al crear, modificar o revisar un modal o diálogo. Corrige los desvíos que encuentres en los diálogos incluidos en la tarea. Reutiliza el componente de Ant Design Vue o Vben que ya emplea el flujo y sus opciones para personalizar la presentación.
 
 - **Encabezado.** Distingue el encabezado del cuerpo con un fondo de superficie levemente diferenciado y un borde inferior visible. Usa los colores del tema y verifica el resultado en modo claro y oscuro. Titula el diálogo según la acción, por ejemplo «Editar producto», e identifica el registro cuando sea útil.
-- **Cierre.** Coloca la **X** en la esquina superior derecha con un fondo contrastante, icono legible, nombre accesible «Cerrar» y foco visible. Conserva las interacciones nativas del componente. Escape y la X deben seguir la misma lógica de cierre, salvo cuando el flujo requiera una restricción explícita.
+- **Cierre.** Coloca la **X** en la esquina superior derecha con fondo rojo o con el icono de color rojo para facilitar su identificación. Asegura contraste suficiente e icono legible en los temas claro y oscuro, nombre accesible «Cerrar» y foco visible. Conserva las interacciones nativas del componente. Escape y la X deben seguir la misma lógica de cierre, salvo cuando el flujo requiera una restricción explícita.
 - **Acciones.** Separa el pie del cuerpo y reserva sus botones para las acciones del diálogo. Si «Cancelar» solo cierra el diálogo igual que la X, retíralo. Si ejecuta una acción distinta, como detener un proceso, consérvala con una etiqueta que indique la consecuencia. Distingue la acción principal y muestra su estado de envío. En una confirmación destructiva, identifica el registro y explica la consecuencia.
 
 ## Formularios y verificación

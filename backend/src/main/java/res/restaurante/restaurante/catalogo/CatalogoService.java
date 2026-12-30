@@ -37,6 +37,41 @@ public class CatalogoService {
     private static final String VARIANTE_UNICA = "Regular";
 
     private static final Set<String> TIPOS_PRODUCTO = Set.of("PLATO", "INSUMO", "PRODUCTO", "EXTRA", "COMBO");
+    private static final Set<String> ICONOS_PRODUCTO = Set.of(
+            "mdi:bottle-soda-classic-outline", "mdi:cup-outline", "lucide:coffee",
+            "lucide:cup-soda", "lucide:glass-water", "lucide:beer",
+            "lucide:wine", "lucide:martini", "lucide:bottle-wine",
+            "mdi:tea-outline",
+            "lucide:beef", "lucide:drumstick", "lucide:fish",
+            "lucide:ham", "lucide:shrimp", "lucide:fish-symbol",
+            "mdi:food-turkey", "mdi:sausage",
+            "lucide:carrot", "lucide:leaf", "lucide:apple",
+            "lucide:banana", "lucide:cherry", "lucide:citrus",
+            "lucide:grape", "lucide:salad", "lucide:sprout",
+            "lucide:leafy-green", "mdi:mushroom-outline", "mdi:fruit-pineapple",
+            "lucide:wheat", "lucide:croissant", "lucide:sandwich",
+            "lucide:pizza", "lucide:bean", "mdi:rice",
+            "mdi:pasta", "mdi:bread-slice-outline",
+            "lucide:milk", "lucide:egg", "lucide:egg-fried",
+            "lucide:cookie", "lucide:ice-cream-bowl", "lucide:ice-cream-cone",
+            "lucide:cake", "lucide:cake-slice", "lucide:candy",
+            "lucide:donut",
+            "lucide:nut", "lucide:droplets", "mdi:shaker-outline",
+            "mdi:bottle-tonic-outline", "mdi:peanut-outline", "mdi:chili-mild",
+            "lucide:package", "lucide:boxes", "lucide:utensils",
+            "lucide:utensils-crossed", "lucide:cooking-pot", "lucide:soup",
+            "lucide:chef-hat", "lucide:container", "lucide:shopping-bag",
+            "lucide:box",
+            "lucide:spray-can", "lucide:brush-cleaning", "lucide:soap-dispenser-droplet",
+            "lucide:bubbles", "lucide:recycle", "lucide:trash-2",
+            "mdi:broom", "mdi:paper-roll-outline");
+
+    static String validarIcono(String icono) {
+        if (icono == null || icono.isBlank()) return null;
+        String valor = icono.trim();
+        if (!ICONOS_PRODUCTO.contains(valor)) solicitudInvalida("Selecciona un icono válido para el artículo");
+        return valor;
+    }
 
     @Transactional(readOnly = true)
     public List<Categoria> categorias(JwtUser actor, Long idSucursal) {
@@ -124,8 +159,10 @@ public class CatalogoService {
         if (request.idCategoriaMenu() != null) categoriaService.categoria(branch, request.idCategoriaMenu());
         if (request.idUnidadBase() != null) unidadService.unidad(branch, request.idUnidadBase());
         if ("INSUMO".equals(tipo) && request.idUnidadBase() == null) solicitudInvalida("Un insumo requiere unidad base");
+        String icono = validarIcono(request.icono());
         var saved = productos.save(new ProductoCatalogo(branch, request.idCategoriaMenu(), request.idUnidadBase(), nombre,
                 opcional(request.descripcion(), 600), tipo, request.permiteDevolucion(), request.permiteReposicion()));
+        saved.cambiarIcono(icono);
         return consultaCatalogoService.productoDto(saved);
     }
 
@@ -213,7 +250,15 @@ public class CatalogoService {
         if (!entity.getNombre().equalsIgnoreCase(nombre) && productos.existsByIdSucursalAndTipoAndNombreIgnoreCaseAndArchivadoFalse(idSucursal, entity.getTipo(), nombre)) conflicto("Ya existe un producto de ese tipo con ese nombre en la sucursal");
         entity.actualizar(request.idCategoriaMenu(), request.idUnidadBase(), nombre, opcional(request.descripcion(), 600),
                 request.permiteDevolucion(), request.permiteReposicion());
+        entity.cambiarIcono(validarIcono(request.icono()));
         return consultaCatalogoService.productoDto(entity);
+    }
+
+    @Transactional
+    public void cambiarIconoProducto(JwtUser actor, Long idSucursal, Long idProducto, String icono) {
+        consultaCatalogoService.autorizar(actor, idSucursal, "menu.editar", true);
+        ProductoCatalogo entity = consultaCatalogoService.productoVigente(idSucursal, idProducto);
+        entity.cambiarIcono(validarIcono(icono));
     }
 
     @Transactional

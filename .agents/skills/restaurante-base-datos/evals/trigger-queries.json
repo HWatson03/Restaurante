@@ -5,6 +5,10 @@
   },
   {
     "query": "Planifica añadir una columna a inventario.",
+    "should_trigger": true
+  },
+  {
+    "query": "Ajusta los colores del formulario de inventario.",
     "should_trigger": false
   }
 ]

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Verificación acotada"
-  short_description: "Restaurante Yaps · Verificación acotada"
-  default_prompt: "Usa $restaurante-verificacion para esta tarea. Selecciona las pruebas para este cambio Vue."

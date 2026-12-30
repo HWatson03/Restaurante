@@ -16,12 +16,22 @@ public final class CatalogoDto {
     public record UnidadSolicitud(String nombre, String simbolo, String tipo, int escala) { }
     public record Producto(Long idProducto, Long idSucursal, Long idCategoriaMenu, Long idUnidadBase, String nombre,
                            String descripcion, String tipo, boolean permiteDevolucion, boolean permiteReposicion,
-                           boolean activo, boolean archivado, boolean agotado, List<Variante> variantes) { }
+                           boolean activo, boolean archivado, boolean agotado, List<Variante> variantes, String icono) { }
     public record ProductoSolicitud(Long idSucursal, Long idCategoriaMenu, Long idUnidadBase, String nombre,
                                     String descripcion, String tipo, boolean permiteDevolucion,
-                                    boolean permiteReposicion) { }
+                                    boolean permiteReposicion, String icono) {
+        public ProductoSolicitud(Long idSucursal, Long idCategoriaMenu, Long idUnidadBase, String nombre,
+                                 String descripcion, String tipo, boolean permiteDevolucion, boolean permiteReposicion) {
+            this(idSucursal, idCategoriaMenu, idUnidadBase, nombre, descripcion, tipo, permiteDevolucion, permiteReposicion, null);
+        }
+    }
     public record ProductoEdicion(Long idCategoriaMenu, Long idUnidadBase, String nombre, String descripcion,
-                                  boolean permiteDevolucion, boolean permiteReposicion) { }
+                                  boolean permiteDevolucion, boolean permiteReposicion, String icono) {
+        public ProductoEdicion(Long idCategoriaMenu, Long idUnidadBase, String nombre, String descripcion,
+                               boolean permiteDevolucion, boolean permiteReposicion) {
+            this(idCategoriaMenu, idUnidadBase, nombre, descripcion, permiteDevolucion, permiteReposicion, null);
+        }
+    }
     public record Variante(Long idVarianteProducto, Long idProducto, String nombre, boolean activa,
                            BigDecimal precioSalon, BigDecimal precioDelivery, boolean agotado) { }
     public record VarianteSolicitud(String nombre) { }

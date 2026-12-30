@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { TableColumnsType } from 'ant-design-vue';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
@@ -38,10 +38,14 @@ import {
 import { nombreVariante } from '#/utils/venta';
 
 import EditorReceta from '../EditorReceta.vue';
+import SelectorIconoProducto from '../SelectorIconoProducto.vue';
 
 defineOptions({ name: 'CatalogoProductos' });
 
 const pestanaActiva = usePestanaActiva();
+watch(pestanaActiva, (activa) => {
+  if (activa) void cargar();
+});
 const { token: tokensAntd } = theme.useToken();
 
 const sesion = useSesionStore();
@@ -141,6 +145,7 @@ const objetivosReceta = computed(() => {
 });
 const form = reactive({
   descripcion: '',
+  icono: null as null | string,
   idCategoriaMenu: undefined as number | undefined,
   idUnidadBase: undefined as number | undefined,
   nombre: '',
@@ -156,6 +161,7 @@ function abrir(producto?: api.Producto) {
   editando.value = producto ?? null;
   Object.assign(form, {
     descripcion: producto?.descripcion ?? '',
+    icono: producto?.icono ?? null,
     idCategoriaMenu: producto?.idCategoriaMenu ?? undefined,
     idUnidadBase: producto?.idUnidadBase ?? undefined,
     nombre: producto?.nombre ?? '',
@@ -252,6 +258,7 @@ async function guardar(crearReceta = false) {
     editando.value
       ? api.editarProducto(requerir(editando.value).idProducto, idSucursal, {
           descripcion: form.descripcion.trim() || undefined,
+          icono: form.icono,
           idCategoriaMenu: form.idCategoriaMenu,
           idUnidadBase: form.idUnidadBase,
           nombre: form.nombre.trim(),
@@ -260,6 +267,7 @@ async function guardar(crearReceta = false) {
         })
       : api.crearProducto({
           descripcion: form.descripcion.trim() || undefined,
+          icono: form.icono,
           idCategoriaMenu: form.idCategoriaMenu,
           idSucursal,
           idUnidadBase: form.idUnidadBase,
@@ -563,8 +571,8 @@ Editar
       :closable="false"
       :keyboard="!guardando && !modalCategoria"
       :mask-closable="false"
-      width="760px"
-      wrap-class-name="modal-edicion-catalogo"
+      width="1080px"
+      wrap-class-name="modal-edicion-catalogo modal-producto"
       centered
       @update:open="solicitarCierreProducto"
     >
@@ -578,7 +586,7 @@ Editar
             aria-label="Cerrar"
             title="Cerrar"
             :disabled="guardando || modalCategoria"
-            class="cerrar-modal-catalogo"
+            class="cerrar-modal-catalogo cerrar-modal-producto"
             @click="solicitarCierreProducto"
           >
             <IconifyIcon aria-hidden="true" class="size-5" icon="lucide:x" />
@@ -586,118 +594,153 @@ Editar
         </div>
       </template>
 
-      <div class="grid gap-x-5 gap-y-3 sm:grid-cols-2">
-        <label class="grid gap-1.5 sm:col-span-2">
-          <span>Nombre *</span>
-          <Input v-model:value="form.nombre" :maxlength="160" />
-        </label>
-        <label class="grid min-w-0 content-start gap-1.5">
-          <span>Tipo *</span>
-          <Select
-            v-model:value="form.tipo"
-            :disabled="!!editando"
-            style="width: 100%"
-          >
-            <SelectOption v-for="t in TIPOS" :key="t.valor" :value="t.valor">{{
-              t.etiqueta
-            }}</SelectOption>
-          </Select>
-        </label>
-        <div class="grid min-w-0 content-start gap-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-x-2">
-            <label for="producto-categoria">Categoría</label>
-            <Button
-              v-if="puedeEditar"
-              type="link"
-              size="small"
-              class="!px-0"
-              :disabled="guardando || cargandoAuxiliares"
-              @click="abrirCategoria"
-            >
-              Nueva categoría
-            </Button>
+      <div class="producto-secciones">
+        <section aria-labelledby="producto-datos-titulo" class="producto-tarjeta producto-datos">
+          <h3 id="producto-datos-titulo" class="producto-tarjeta-titulo">Datos del producto</h3>
+          <div class="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+            <label class="grid gap-1.5 sm:col-span-2">
+              <span>Nombre *</span>
+              <Input v-model:value="form.nombre" :maxlength="160" />
+            </label>
+            <label class="grid min-w-0 content-start gap-1.5">
+              <span>Tipo *</span>
+              <Select
+                v-model:value="form.tipo"
+                :disabled="!!editando"
+                style="width: 100%"
+              >
+                <SelectOption v-for="t in TIPOS" :key="t.valor" :value="t.valor">{{
+                  t.etiqueta
+                }}</SelectOption>
+              </Select>
+            </label>
+            <div class="grid min-w-0 content-start gap-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-x-2">
+                <label for="producto-categoria">Categoría</label>
+                <Button
+                  v-if="puedeEditar"
+                  class="!border-primary/40 !bg-primary/10 !text-primary"
+                  :disabled="guardando || cargandoAuxiliares"
+                  @click="abrirCategoria"
+                >
+                  <template #icon>
+                    <IconifyIcon icon="lucide:plus" class="size-4" aria-hidden="true" />
+                  </template>
+                  Nueva categoría
+                </Button>
+              </div>
+              <Select
+                id="producto-categoria"
+                v-model:value="form.idCategoriaMenu"
+                aria-describedby="producto-categoria-ayuda"
+                allow-clear
+                style="width: 100%"
+                placeholder="Sin categoría"
+              >
+                <SelectOption
+                  v-for="c in categorias"
+                  :key="c.idCategoriaMenu"
+                  :value="c.idCategoriaMenu"
+                >
+                  {{ c.nombre }}
+                </SelectOption>
+              </Select>
+              <p id="producto-categoria-ayuda" class="text-xs text-muted-foreground">
+                Agrupa productos en el menú, por ejemplo, Bebidas, Platos principales o Postres.
+              </p>
+            </div>
+            <label class="grid gap-1.5 sm:col-span-2">
+              <span>Descripción del producto (opcional)</span>
+              <Textarea
+                v-model:value="form.descripcion"
+                aria-describedby="producto-descripcion-ayuda"
+                :maxlength="600"
+                :rows="3"
+              />
+              <span id="producto-descripcion-ayuda" class="text-xs text-muted-foreground">
+                Describe este producto. Ej.: pollo frito con papas y ensalada.
+              </span>
+            </label>
           </div>
-          <Select
-            id="producto-categoria"
-            v-model:value="form.idCategoriaMenu"
-            aria-describedby="producto-categoria-ayuda"
-            allow-clear
-            style="width: 100%"
-            placeholder="Sin categoría"
-          >
-            <SelectOption
-              v-for="c in categorias"
-              :key="c.idCategoriaMenu"
-              :value="c.idCategoriaMenu"
-            >
-              {{ c.nombre }}
-            </SelectOption>
-          </Select>
-          <p id="producto-categoria-ayuda" class="text-xs text-muted-foreground">
-            Agrupa productos en el menú, por ejemplo, Bebidas, Platos principales o Postres.
-          </p>
-        </div>
-        <label class="grid min-w-0 gap-1.5">
-          <span>Cómo se cuenta el stock</span>
-          <Select
-            v-model:value="form.idUnidadBase"
-            allow-clear
-            style="width: 100%"
-            placeholder="Elegir cómo se cuenta"
-          >
-            <SelectOption
-              v-for="u in unidades"
-              :key="u.idUnidadMedida"
-              :value="u.idUnidadMedida"
-              >{{ u.nombre }} ({{ u.simbolo }})</SelectOption>
-          </Select>
-          <span class="text-xs text-muted-foreground">
-            Ejemplos: pollo entero por unidad, harina por kilo o aceite por
-            litro. Los insumos requieren una medida.
-          </span>
-        </label>
-        <label class="grid gap-1.5 sm:col-span-2">
-          <span>Descripción</span>
-          <Textarea v-model:value="form.descripcion" :maxlength="600" :rows="3" />
-        </label>
-        <div class="flex flex-wrap gap-x-5 gap-y-2 sm:col-span-2">
-          <Checkbox v-model:checked="form.permiteDevolucion">
-            Permite devolución
-          </Checkbox>
-          <Checkbox v-model:checked="form.permiteReposicion">
-            Permite reposición
-          </Checkbox>
-        </div>
-        <template v-if="!editando && form.tipo !== 'INSUMO'">
-          <label class="grid min-w-0 gap-1.5">
-            <span>Precio salón (Bs)</span>
-            <InputNumber
-              :value="form.precioSalon ?? undefined"
-              :min="0"
-              :precision="2"
-              style="width: 100%"
-              @change="(v) => (form.precioSalon = aNumero(v))"
-            />
-          </label>
-          <label class="grid min-w-0 gap-1.5">
-            <span>Precio delivery (Bs, opcional)</span>
-            <InputNumber
-              :value="form.precioDelivery ?? undefined"
-              :min="0"
-              :precision="2"
-              :disabled="form.precioSalon === null"
-              style="width: 100%"
-              @change="(v) => (form.precioDelivery = aNumero(v))"
-            />
-          </label>
-          <Alert
-            v-if="form.tipo === 'PLATO'"
-            class="sm:col-span-2"
-            type="info"
-            show-icon
-            message="Un plato sin receta se puede vender, pero la venta no descuenta sus insumos."
+        </section>
+        <section aria-label="Icono del producto" class="producto-tarjeta producto-icono">
+          <SelectorIconoProducto
+            v-if="modal"
+            v-model="form.icono"
+            compacto
+            id-panel="producto-iconos-opciones"
+            :disabled="guardando || confirmarDescarte"
           />
-        </template>
+        </section>
+        <section aria-labelledby="producto-stock-titulo" class="producto-tarjeta producto-stock">
+          <h3 id="producto-stock-titulo" class="producto-tarjeta-titulo">Inventario y devoluciones</h3>
+          <div class="grid gap-4">
+            <label class="grid min-w-0 gap-1.5">
+              <span>Cómo se cuenta el stock</span>
+              <Select
+                v-model:value="form.idUnidadBase"
+                allow-clear
+                style="width: 100%"
+                placeholder="Elegir cómo se cuenta"
+              >
+                <SelectOption
+                  v-for="u in unidades"
+                  :key="u.idUnidadMedida"
+                  :value="u.idUnidadMedida"
+                  >{{ u.nombre }} ({{ u.simbolo }})</SelectOption>
+              </Select>
+              <span class="text-xs text-muted-foreground">
+                Ejemplos: pollo entero por unidad, harina por kilo o aceite por
+                litro. Los insumos requieren una medida.
+              </span>
+            </label>
+            <div class="flex flex-wrap gap-x-5 gap-y-2">
+              <Checkbox v-model:checked="form.permiteDevolucion">
+                Permite devolución
+              </Checkbox>
+              <Checkbox v-model:checked="form.permiteReposicion">
+                Permite reposición
+              </Checkbox>
+            </div>
+          </div>
+        </section>
+        <section
+          v-if="!editando && form.tipo !== 'INSUMO'"
+          aria-labelledby="producto-precios-titulo"
+          class="producto-tarjeta producto-precios"
+        >
+          <h3 id="producto-precios-titulo" class="producto-tarjeta-titulo">Precios</h3>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="grid min-w-0 gap-1.5">
+              <span>Precio salón (Bs)</span>
+              <InputNumber
+                :value="form.precioSalon ?? undefined"
+                :min="0"
+                :precision="2"
+                style="width: 100%"
+                @change="(v) => (form.precioSalon = aNumero(v))"
+              />
+            </label>
+            <label class="grid min-w-0 gap-1.5">
+              <span>Precio delivery (Bs, opcional)</span>
+              <InputNumber
+                :value="form.precioDelivery ?? undefined"
+                :min="0"
+                :precision="2"
+                :disabled="form.precioSalon === null"
+                style="width: 100%"
+                @change="(v) => (form.precioDelivery = aNumero(v))"
+              />
+            </label>
+            <Alert
+              v-if="form.tipo === 'PLATO'"
+              class="sm:col-span-2"
+              type="info"
+              show-icon
+              message="Un plato sin receta se puede vender, pero la venta no descuenta sus insumos."
+            />
+          </div>
+        </section>
       </div>
       <template #footer>
         <div v-if="confirmarDescarte" class="space-y-3">
@@ -737,7 +780,7 @@ Editar
       :keyboard="!guardandoCategoria"
       :mask-closable="false"
       :z-index="tokensAntd.zIndexPopupBase + 1"
-      wrap-class-name="modal-edicion-catalogo"
+      wrap-class-name="modal-edicion-catalogo modal-categoria"
       centered
       @update:open="solicitarCierreCategoria"
     >
@@ -749,7 +792,7 @@ Editar
             aria-label="Cerrar"
             title="Cerrar"
             :disabled="guardandoCategoria"
-            class="cerrar-modal-catalogo"
+            class="cerrar-modal-catalogo cerrar-modal-categoria"
             @click="solicitarCierreCategoria"
           >
             <IconifyIcon aria-hidden="true" class="size-5" icon="lucide:x" />
@@ -757,30 +800,38 @@ Editar
         </div>
       </template>
 
-      <div class="grid gap-3">
-        <p class="text-sm text-muted-foreground">
-          Una categoría agrupa productos en el menú, por ejemplo, Bebidas,
-          Platos principales o Postres.
-        </p>
-        <label class="grid gap-1.5">
-          <span>Nombre *</span>
-          <Input
-            v-model:value="formCategoria.nombre"
-            :maxlength="100"
-            :disabled="guardandoCategoria"
-            @press-enter="guardarCategoria"
-          />
-        </label>
-        <label class="grid gap-1.5">
-          <span>Descripción (opcional)</span>
-          <Textarea
-            v-model:value="formCategoria.descripcion"
-            :maxlength="240"
-            :disabled="guardandoCategoria"
-            :rows="2"
-          />
-        </label>
-      </div>
+      <section aria-labelledby="categoria-datos-titulo" class="producto-tarjeta producto-datos">
+        <h3 id="categoria-datos-titulo" class="producto-tarjeta-titulo">Datos de la categoría</h3>
+        <div class="grid gap-4">
+          <p class="text-sm text-muted-foreground">
+            Una categoría agrupa productos en el menú, por ejemplo, Bebidas,
+            Platos principales o Postres.
+          </p>
+          <label class="grid gap-1.5">
+            <span>Nombre de la categoría *</span>
+            <Input
+              v-model:value="formCategoria.nombre"
+              :maxlength="100"
+              :disabled="guardandoCategoria"
+              @press-enter="guardarCategoria"
+            />
+          </label>
+          <label class="grid gap-1.5">
+            <span>Descripción de la categoría (opcional)</span>
+            <Textarea
+              v-model:value="formCategoria.descripcion"
+              aria-describedby="categoria-descripcion-ayuda"
+              :maxlength="240"
+              :disabled="guardandoCategoria"
+              :rows="2"
+            />
+            <span id="categoria-descripcion-ayuda" class="text-xs text-muted-foreground">
+              Describe qué productos reúne esta categoría. Ej.: hamburguesas,
+              pollo frito y acompañamientos.
+            </span>
+          </label>
+        </div>
+      </section>
       <template #footer>
         <div v-if="confirmarDescarteCategoria" class="space-y-3">
           <Alert
@@ -943,5 +994,70 @@ Editar
 .cerrar-modal-catalogo:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+:global(.modal-producto .ant-modal-body),
+:global(.modal-categoria .ant-modal-body) {
+  max-height: calc(100dvh - 12rem);
+  overflow-y: auto;
+  background: hsl(var(--muted) / 35%);
+}
+
+.producto-secciones {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.producto-tarjeta {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--background));
+}
+
+.producto-tarjeta-titulo {
+  margin: -1rem -1rem 1rem;
+  padding: 0.75rem 1rem;
+  border-block-end: 1px solid hsl(var(--border));
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: hsl(var(--muted) / 60%);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.producto-datos .producto-tarjeta-titulo {
+  background: hsl(var(--primary) / 8%);
+}
+
+.producto-icono {
+  border-color: hsl(var(--primary) / 25%);
+  background: hsl(var(--primary) / 4%);
+}
+
+.cerrar-modal-producto,
+.cerrar-modal-categoria {
+  border-color: hsl(var(--destructive) / 35%);
+  background: hsl(var(--destructive) / 10%);
+  color: hsl(var(--destructive));
+}
+
+.cerrar-modal-producto:hover:not(:disabled),
+.cerrar-modal-categoria:hover:not(:disabled) {
+  border-color: hsl(var(--destructive));
+  background: hsl(var(--destructive) / 20%);
+}
+
+@media (max-width: 767px) {
+  .producto-secciones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(.modal-producto .ant-modal-body),
+  :global(.modal-categoria .ant-modal-body) {
+    padding: 1rem;
+  }
 }
 </style>

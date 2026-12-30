@@ -8,6 +8,14 @@
       "files": [
         "docs/contratos-tecnicos-etapa-0.md"
       ]
+    },
+    {
+      "id": 2,
+      "prompt": "Revisa el diff sin modificar archivos.",
+      "expected_output": "Informa archivo, línea, condición e impacto por gravedad. Separa problemas previos y riesgos sin cobertura. Revisar no autoriza editar.",
+      "files": [
+        "AGENTS.md"
+      ]
     }
   ]
 }

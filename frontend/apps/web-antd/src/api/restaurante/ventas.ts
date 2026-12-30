@@ -98,22 +98,24 @@ export const crearPedido = (
   idSucursal: number,
   canal: CanalVenta,
   lineas: LineaPedido[],
+  clave?: string,
 ) =>
   requestClient.post<Pedido>(
     `${base(idSucursal)}/pedidos`,
     { canal, lineas },
-    cabecera(),
+    cabecera(clave),
   );
 
 export const editarPedido = (
   idSucursal: number,
   idPedido: number,
   lineas: LineaPedido[],
+  clave?: string,
 ) =>
   requestClient.put<Pedido>(
     `${base(idSucursal)}/pedidos/${idPedido}`,
     { lineas },
-    cabecera(),
+    cabecera(clave),
   );
 
 export const obtenerPedido = (idSucursal: number, idPedido: number) =>

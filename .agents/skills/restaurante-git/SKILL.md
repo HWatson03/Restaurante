@@ -26,7 +26,7 @@ Revisa cada commit saliente, incluidos los cambios intermedios, y el contenido q
 
 Prepara rutas explícitas con `git add -- <rutas>`. Usa `git add -A` solo si se pidió todo y ya revisaste el alcance. Conserva el trabajo ajeno. Si hay cambios preparados fuera del alcance, evita incluirlos o deshacerlos. Para archivos completos y separados puedes usar `git commit --only -F <mensaje> -- <rutas>` tras revisar el contenido completo de esas rutas. Si se solapan cambios parciales y no puedes separarlos con seguridad, pide precisión.
 
-Verifica `git diff --cached --check` y revisa el diff que entrará al commit. Usa Conventional Commits en español, con un resumen breve y viñetas cuando aclaren el alcance. No añadas atribuciones de agentes. Ejemplo de mensaje
+Deja `git diff --cached --check` al usuario y revisa el diff que entrará al commit. Usa Conventional Commits en español, con un resumen breve y viñetas cuando aclaren el alcance. No añadas atribuciones de agentes. Ejemplo de mensaje
 
 ```text
 feat: registra la recepción de insumos

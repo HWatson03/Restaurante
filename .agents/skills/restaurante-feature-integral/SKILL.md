@@ -1,16 +1,20 @@
 ---
 name: restaurante-feature-integral
-description: "Coordinar funcionalidades que afectan varias capas o módulos."
+description: "Coordinar funcionalidades entre capas o revisar un diff en busca de regresiones."
 ---
 
 # Funcionalidad integral
 
-Consulta `docs/contratos-tecnicos-etapa-0.md` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`. Sigue `AGENTS.md` §§4–6. Para editar espera aprobación del plan. El usuario compila, ejecuta typecheck y build e inicia los servidores.
+Consulta `docs/contratos-tecnicos-etapa-0.md` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`.
 
 ## Procedimiento
 
 1. Delimita actor, sucursal, transición y efectos. Lee [Alcance](references/alcance.md) y selecciona las skills especializadas por capa.
 2. Acuerda migración si procede, permiso, DTO, errores y clave antes de editar. Sigue la transacción desde la vista hasta los movimientos.
+
+## Revisión sin edición
+
+Rastrea cada cambio hasta el flujo afectado. Ordena hallazgos por gravedad con archivo, línea, condición e impacto. Separa problemas previos y riesgos sin cobertura. Para discrepancias del contrato consulta restaurante-integracion-api. Para investigar un incidente usa restaurante-diagnostico-incidentes.
 
 ## Control de salida
 

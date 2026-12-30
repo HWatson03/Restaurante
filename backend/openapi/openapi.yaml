@@ -635,7 +635,7 @@ paths:
         - { in: query, name: pagina, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: tamano, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: Productos no archivados, incluidos los inactivos; incluye precios vigentes y estado agotado }
+        '200': { description: 'Productos no archivados, incluidos los inactivos; incluye precios vigentes, estado agotado e icono opcional (null indica paquete predeterminado)' }
     post:
       summary: Crear producto de menú o insumo para una sucursal
       description: Las modalidades de precio son SALON y DELIVERY opcional. Las opciones especiales quedan pendientes de definir (pregunta 12).
@@ -646,7 +646,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ProductoCatalogoSolicitud' }
       responses:
-        '201': { description: Producto creado }
+        '201': { description: Producto creado con el icono elegido o null para el paquete predeterminado }
   /catalogo/productos/{idProducto}:
     parameters:
       - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
@@ -655,18 +655,61 @@ paths:
       summary: Consultar producto y variantes
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: Producto configurado para la sucursal }
+        '200': { description: Producto configurado para la sucursal; incluye icono nullable }
         '404': { description: Producto fuera de la sucursal o inexistente }
     put:
       summary: Editar datos del producto y política de devolución
       security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoCatalogoEdicion' }
       responses:
-        '200': { description: Producto actualizado }
+        '200': { description: Producto actualizado; incluye el icono seleccionado o null }
     delete:
       summary: Archivar producto conservando sus referencias históricas
       security: [{ bearerAuth: [] }]
       responses:
         '204': { description: Producto archivado }
+  /catalogo/productos/{idProducto}/icono:
+    patch:
+      summary: Cambiar únicamente el icono de un artículo
+      description: 'Requiere menu.editar en la sucursal (o acceso global vigente de administración, según catálogo). No modifica nombre, unidad, precios, políticas ni existencias. Un icono null o vacío restablece el paquete predeterminado. No requiere Idempotency-Key: es una asignación de metadatos repetible.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: idProducto, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: idSucursal, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                icono: { $ref: '#/components/schemas/IconoProducto' }
+      responses:
+        '204': { description: Icono actualizado }
+        '400':
+          description: Icono no admitido o solicitud inválida
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '401':
+          description: Sesión no autenticada
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '403':
+          description: Sin permiso de edición en la sucursal
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Producto inexistente, archivado o de otra sucursal
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ApiError' }
   /catalogo/productos/{idProducto}/variantes/{idVariante}/precio:
     put:
       summary: Cambiar precio de salón o delivery
@@ -1575,6 +1618,97 @@ components:
       properties:
         nombre: { type: string, maxLength: 100 }
         descripcion: { type: string, maxLength: 240 }
+    IconoProducto:
+      type: string
+      nullable: true
+      maxLength: 80
+      description: 'Icono visual del artículo. null (también al omitirlo) usa lucide:package. Una cadena vacía se normaliza a null.'
+      enum:
+        - null
+        - ''
+        - 'mdi:bottle-soda-classic-outline'
+        - 'mdi:cup-outline'
+        - 'lucide:coffee'
+        - 'lucide:cup-soda'
+        - 'lucide:glass-water'
+        - 'lucide:beer'
+        - 'lucide:wine'
+        - 'lucide:martini'
+        - 'lucide:bottle-wine'
+        - 'mdi:tea-outline'
+        - 'lucide:beef'
+        - 'lucide:drumstick'
+        - 'lucide:fish'
+        - 'lucide:ham'
+        - 'lucide:shrimp'
+        - 'lucide:fish-symbol'
+        - 'mdi:food-turkey'
+        - 'mdi:sausage'
+        - 'lucide:carrot'
+        - 'lucide:leaf'
+        - 'lucide:apple'
+        - 'lucide:banana'
+        - 'lucide:cherry'
+        - 'lucide:citrus'
+        - 'lucide:grape'
+        - 'lucide:salad'
+        - 'lucide:sprout'
+        - 'lucide:leafy-green'
+        - 'mdi:mushroom-outline'
+        - 'mdi:fruit-pineapple'
+        - 'lucide:wheat'
+        - 'lucide:croissant'
+        - 'lucide:sandwich'
+        - 'lucide:pizza'
+        - 'lucide:bean'
+        - 'mdi:rice'
+        - 'mdi:pasta'
+        - 'mdi:bread-slice-outline'
+        - 'lucide:milk'
+        - 'lucide:egg'
+        - 'lucide:egg-fried'
+        - 'lucide:cookie'
+        - 'lucide:ice-cream-bowl'
+        - 'lucide:ice-cream-cone'
+        - 'lucide:cake'
+        - 'lucide:cake-slice'
+        - 'lucide:candy'
+        - 'lucide:donut'
+        - 'lucide:nut'
+        - 'lucide:droplets'
+        - 'mdi:shaker-outline'
+        - 'mdi:bottle-tonic-outline'
+        - 'mdi:peanut-outline'
+        - 'mdi:chili-mild'
+        - 'lucide:package'
+        - 'lucide:boxes'
+        - 'lucide:utensils'
+        - 'lucide:utensils-crossed'
+        - 'lucide:cooking-pot'
+        - 'lucide:soup'
+        - 'lucide:chef-hat'
+        - 'lucide:container'
+        - 'lucide:shopping-bag'
+        - 'lucide:box'
+        - 'lucide:spray-can'
+        - 'lucide:brush-cleaning'
+        - 'lucide:soap-dispenser-droplet'
+        - 'lucide:bubbles'
+        - 'lucide:recycle'
+        - 'lucide:trash-2'
+        - 'mdi:broom'
+        - 'mdi:paper-roll-outline'
+    ProductoCatalogoEdicion:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 160 }
+        descripcion: { type: string, maxLength: 600, nullable: true }
+        idCategoriaMenu: { type: integer, format: int64, nullable: true }
+        idUnidadBase: { type: integer, format: int64, nullable: true }
+        permiteDevolucion: { type: boolean }
+        permiteReposicion: { type: boolean }
+        icono: { $ref: '#/components/schemas/IconoProducto' }
     ProductoCatalogoSolicitud:
       type: object
       required: [idSucursal, nombre, tipo]
@@ -1584,6 +1718,7 @@ components:
         idUnidadBase: { type: integer, format: int64, nullable: true }
         nombre: { type: string, maxLength: 160 }
         descripcion: { type: string, maxLength: 600 }
+        icono: { $ref: '#/components/schemas/IconoProducto' }
         tipo: { type: string, enum: [PLATO, INSUMO, PRODUCTO, EXTRA, COMBO] }
         permiteDevolucion: { type: boolean }
         permiteReposicion: { type: boolean }

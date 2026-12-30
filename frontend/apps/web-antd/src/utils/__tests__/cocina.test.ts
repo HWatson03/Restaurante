@@ -2,7 +2,7 @@ import type { Componente, Existencia, Pendiente } from '#/api/restaurante/cocina
 
 import { describe, expect, it } from 'vitest';
 
-import { agruparPedidos, disponibilidad, fichaReserva, rendimiento } from '#/utils/cocina';
+import { agruparExistencias, agruparPedidos, agruparTandas, disponibilidad, fichaReserva, rendimiento, resumirExistencias } from '#/utils/cocina';
 
 const pieza = (id: number, cantidad: number, tamano = ''): Componente => ({
   cantidad, id_producto: id, id_variante_producto: 1, nombre: 'Presa', tamano,
@@ -16,6 +16,60 @@ const fila: Pendiente = {
 };
 
 describe('Cocina en vivo', () => {
+  it('suma tandas por producto y tamaño sin mezclar presas con el mismo nombre', () => {
+    const datos = [
+      { ...lote(1, 3, 'Grande'), id_tanda: 1, reservadas: 1 },
+      { ...lote(1, 4, 'Grande', null), id_tanda: 2, reservadas: 2 },
+      { ...lote(1, 1, 'Pequeña'), reservadas: 0 },
+      { ...lote(2, 8, 'Grande'), reservadas: 0 },
+    ];
+    const grupos = agruparExistencias(datos);
+    expect(grupos).toHaveLength(3);
+    expect(grupos.find(g => g.listas === 3)).toMatchObject({
+      apartadas: 3, listas: 3, preparando: 4, tamano: 'Grande',
+    });
+    expect(grupos.find(g => g.tamano === 'Pequeña')).toMatchObject({ listas: 1, preparando: 0 });
+    expect(datos[0]?.libres).toBe(3);
+  });
+  it('separa las cantidades pendientes de verificar sin ocultar sus reservas', () => {
+    const datos = [
+      { ...lote(1, 3), reservadas: 1 },
+      { ...lote(1, 9), reservadas: 2, revisar: true },
+      { ...lote(1, 4, '', null), reservadas: 0, revisar: true },
+    ];
+    expect(resumirExistencias(datos)).toEqual({
+      apartadas: 3, listas: 3, porVerificar: 15, preparando: 0, revisiones: 2,
+    });
+    expect(agruparExistencias(datos)[0]).toMatchObject({ listas: 3, porVerificar: 15 });
+  });
+  it('conserva un aviso de revisión aunque el saldo esperado sea cero', () => {
+    const datos = [{ ...lote(1, 0), reservadas: 0, revisar: true }];
+    expect(resumirExistencias(datos)).toMatchObject({ porVerificar: 0, revisiones: 1 });
+    expect(agruparTandas(datos)[0]?.agotada).toBe(false);
+  });
+  it('solo pliega como agotadas las tandas sin piezas, reservas ni revisiones', () => {
+    const datos = [
+      { ...lote(1, 0), id_tanda: 1, reservadas: 0 },
+      { ...lote(2, 0), id_tanda: 1, reservadas: 0 },
+      { ...lote(1, 0), id_tanda: 2, reservadas: 1 },
+      { ...lote(1, 2, '', null), id_tanda: 3, reservadas: 0 },
+    ];
+    const tandas = agruparTandas(datos);
+    expect(tandas.map(t => t.agotada)).toEqual([true, false, false]);
+    expect(tandas[0]?.filas).toHaveLength(2);
+    expect(tandas[1]?.resumen.apartadas).toBe(1);
+    expect(tandas[2]?.resumen.preparando).toBe(2);
+  });
+  it('mantiene separadas las piezas sin clasificar y no inventa stock sin registros', () => {
+    const grupos = agruparExistencias([lote(1, 2), lote(1, 3, 'Grande')]);
+    expect(grupos).toHaveLength(2);
+    expect(grupos.find(g => !g.tamano)?.listas).toBe(2);
+    expect(agruparTandas([])).toEqual([]);
+    expect(agruparExistencias([])).toEqual([]);
+    expect(resumirExistencias([])).toEqual({
+      apartadas: 0, listas: 0, porVerificar: 0, preparando: 0, revisiones: 0,
+    });
+  });
   it('multiplica únicamente los rendimientos configurados para el despiece elegido', () => {
     const plantilla = [{ cantidad: 2, id_producto: 5, nombre: 'Milanesa', origen: 1 }];
     expect(rendimiento(plantilla, 3)).toEqual([{ cantidad: 6, idProducto: 5, tamano: '' }]);

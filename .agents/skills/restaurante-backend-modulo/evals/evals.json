@@ -8,6 +8,15 @@
       "files": [
         "backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java"
       ]
+    },
+    {
+      "id": 2,
+      "prompt": "¿Por qué sigue funcionando un permiso revocado?",
+      "expected_output": "Distingue 403 por falta de permiso y 404 por registro ajeno. Para suplantación verifica atribución del actor con JwtSuplantacionTest.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/acceso/PermisoAutorizacion.java",
+        "backend/src/test/java/res/restaurante/restaurante/acceso/AdministracionAccesoServiceTest.java"
+      ]
     }
   ]
 }

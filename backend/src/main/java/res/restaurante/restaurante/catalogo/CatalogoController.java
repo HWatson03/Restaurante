@@ -108,7 +108,7 @@ public class CatalogoController {
     @ResponseStatus(HttpStatus.CREATED)
     public Producto crearProducto(Authentication auth, @Valid @RequestBody ProductoSolicitud request) {
         return catalogo.crearProductoConPrecios(principal(auth), new CatalogoDto.ProductoSolicitud(request.idSucursal(), request.idCategoriaMenu(),
-                request.idUnidadBase(), request.nombre(), request.descripcion(), request.tipo(), request.permiteDevolucion(), request.permiteReposicion()),
+                request.idUnidadBase(), request.nombre(), request.descripcion(), request.tipo(), request.permiteDevolucion(), request.permiteReposicion(), request.icono()),
                 request.precioSalon(), request.precioDelivery());
     }
     @GetMapping("/productos/{idProducto}")
@@ -119,7 +119,13 @@ public class CatalogoController {
     public Producto editarProducto(Authentication auth, @RequestParam Long idSucursal, @PathVariable Long idProducto,
                                    @Valid @RequestBody ProductoEdicion request) {
         return catalogo.editarProducto(principal(auth), idSucursal, idProducto, new CatalogoDto.ProductoEdicion(request.idCategoriaMenu(),
-                request.idUnidadBase(), request.nombre(), request.descripcion(), request.permiteDevolucion(), request.permiteReposicion()));
+                request.idUnidadBase(), request.nombre(), request.descripcion(), request.permiteDevolucion(), request.permiteReposicion(), request.icono()));
+    }
+    @PatchMapping("/productos/{idProducto}/icono")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarIcono(Authentication auth, @RequestParam Long idSucursal, @PathVariable Long idProducto,
+                             @Valid @RequestBody IconoProductoSolicitud request) {
+        catalogo.cambiarIconoProducto(principal(auth), idSucursal, idProducto, request.icono());
     }
     @PatchMapping("/productos/{idProducto}/activo")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -249,9 +255,11 @@ public class CatalogoController {
             @NotBlank @Size(max=160) String nombre, @Size(max=600) String descripcion, @NotBlank String tipo,
             boolean permiteDevolucion, boolean permiteReposicion,
             @DecimalMin("0.00") @Digits(integer=10, fraction=2) java.math.BigDecimal precioSalon,
-            @DecimalMin("0.00") @Digits(integer=10, fraction=2) java.math.BigDecimal precioDelivery) { }
+            @DecimalMin("0.00") @Digits(integer=10, fraction=2) java.math.BigDecimal precioDelivery,
+            @Size(max=80) String icono) { }
     public record ProductoEdicion(Long idCategoriaMenu, Long idUnidadBase, @NotBlank @Size(max=160) String nombre,
-            @Size(max=600) String descripcion, boolean permiteDevolucion, boolean permiteReposicion) { }
+            @Size(max=600) String descripcion, boolean permiteDevolucion, boolean permiteReposicion, @Size(max=80) String icono) { }
+    public record IconoProductoSolicitud(@Size(max=80) String icono) { }
     public record VarianteSolicitud(@NotBlank @Size(max=100) String nombre) { }
     public record PrecioSolicitud(@NotBlank String canal, @NotNull @DecimalMin("0.00") java.math.BigDecimal importe) { }
     public record DisponibilidadSolicitud(boolean agotado, @Size(max=240) String motivo) { }

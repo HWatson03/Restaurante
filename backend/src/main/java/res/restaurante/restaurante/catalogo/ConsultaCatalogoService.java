@@ -55,7 +55,7 @@ class ConsultaCatalogoService {
         List<Variante> vs = variantes.findAllByIdProductoAndActivaTrueOrderByIdVarianteProductoAsc(p.getIdProducto()).stream().map(this::varianteDto).toList();
         boolean agotado = disponibilidades.findByIdProducto(p.getIdProducto()).map(DisponibilidadMenu::isAgotado).orElse(false);
         return new Producto(p.getIdProducto(), p.getIdSucursal(), p.getIdCategoriaMenu(), p.getIdUnidadBase(), p.getNombre(),
-                p.getDescripcion(), p.getTipo(), p.isPermiteDevolucion(), p.isPermiteReposicion(), p.isActivo(), p.isArchivado(), agotado, vs);
+                p.getDescripcion(), p.getTipo(), p.isPermiteDevolucion(), p.isPermiteReposicion(), p.isActivo(), p.isArchivado(), agotado, vs, p.getIcono());
     }
 
     Variante varianteDto(VarianteProducto v) {

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Auditoría operativa"
-  short_description: "Restaurante Yaps · Auditoría operativa"
-  default_prompt: "Usa $restaurante-auditoria para esta tarea. Concilia el efectivo del turno con ventas y reembolsos."

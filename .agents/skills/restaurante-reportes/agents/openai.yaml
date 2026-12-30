@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Reportes e importación"
-  short_description: "Restaurante Yaps · Reportes e importación"
-  default_prompt: "Usa $restaurante-reportes para esta tarea. La exportación duplica ventas pagadas por dos medios."

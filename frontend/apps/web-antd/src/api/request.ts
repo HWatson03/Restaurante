@@ -16,14 +16,13 @@ import { preferences } from '@vben/preferences';
 import { RequestClient } from '@vben/request';
 import { useAccessStore } from '@vben/stores';
 
-import { message } from 'ant-design-vue';
-
 import {
   esCaidaDelServidor,
   marcarCaido,
   MENSAJE_ESCRITURA_NO_CONFIRMADA,
 } from '#/utils/disponibilidad';
 import { describirError } from '#/utils/errores';
+import { notificarApi } from '#/utils/notificaciones-api';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 export const RESTAURANTE_API_URL = apiURL;
@@ -94,11 +93,18 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
         // El aviso global explica la caída; aquí solo se avisa si una escritura pudo quedar sin confirmar.
         marcarCaido();
         const metodo = String(error?.config?.method ?? 'get').toLowerCase();
-        if (metodo !== 'get') message.warning(MENSAJE_ESCRITURA_NO_CONFIRMADA);
+        if (metodo !== 'get') {
+          notificarApi({
+            mensaje: MENSAJE_ESCRITURA_NO_CONFIRMADA,
+            persistente: true,
+            tipo: 'warning',
+            titulo: 'Operación sin confirmar',
+          });
+        }
         throw error;
       }
       const { titulo, mensaje } = describirError(error);
-      message.error(`${titulo}: ${mensaje}`);
+      notificarApi({ mensaje, tipo: 'error', titulo });
       throw error;
     },
   });

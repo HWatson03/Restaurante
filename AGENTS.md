@@ -11,7 +11,7 @@ Este archivo lo leen todos los agentes (opencode, Claude Code, etc.) al inicio d
 
 ## 2. Líneas rojas (no negociables)
 
-- **Migraciones Flyway:** nunca edites una migración existente. Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-migraciones-flyway`.
+- **Migraciones Flyway:** nunca edites una migración existente. Cada cambio de esquema es una migración nueva con el siguiente número libre. Ver skill `restaurante-base-datos`.
 - **Consultas:** usa SQL nativo de PostgreSQL en repositorios (`@Query(value = ..., nativeQuery = true)` o JDBC). Prohibido JPQL/HQL. Se permiten CRUD y métodos derivados de Spring Data.
 - **Esquema solo por Flyway:** prohibido `ddl-auto` distinto de `validate` y crear tablas desde JPA.
 - **Dinero y cantidades:** `BigDecimal` siempre. Nunca `float` ni `double`. Redondeo `HALF_UP` solo en el total de línea o venta.
@@ -49,22 +49,23 @@ Si solo hay una parte bloqueada, termina el resto y di qué quedó pendiente.
 1. **Plan primero, aprobación después (obligatorio para todos los agentes).** Antes de editar ningún archivo, propón un plan corto: archivos a tocar, migración (si aplica), permisos nuevos, tests, endpoints en OpenAPI, y qué no vas a tocar. Si algo no está claro, pregunta primero. Después **espera la aprobación explícita del usuario** en su mensaje; no sigas con la implementación por tu cuenta, aunque el plan parezca obvio. Una aprobación de un plan anterior no cubre un plan nuevo. Este paso no se omite porque la tarea sea pequeña o el usuario haya pedido "hazlo" en otra ocasión.
 2. Implementa siguiendo la skill del área:
    - Backend de dominio → `restaurante-backend-modulo`
-   - Esquema → `restaurante-migraciones-flyway`
+   - Esquema → `restaurante-base-datos`
    - Frontend → `restaurante-frontend-vben`
-   - Avance de etapa → `restaurante-etapas`
-3. Verifica con `restaurante-verificacion`, respetando la regla de la sección 6 sobre quién compila y levanta el proyecto.
-4. Reporta: qué cambió, qué comandos ejecutaste con su resultado real, y qué no pudiste verificar y por qué. Lo que dejaste para el usuario (typecheck, compilación, build, arranque) va en un bloque aparte "Para que lo ejecutes tú".
+   - Contrato entre cliente y servidor → `restaurante-integracion-api`
+3. Revisa el diff para identificar regresiones, errores de permisos y casos sin cobertura, respetando la sección 6: las pruebas, lint, comprobaciones automáticas, compilación y arranque los ejecuta el usuario.
+4. Reporta: qué cambió, qué comandos ejecutaste con su resultado real, y qué quedó pendiente de verificación por el usuario. Los comandos de pruebas, lint, comprobaciones de Git, typecheck, compilación, build y arranque van en un bloque aparte "Para que lo ejecutes tú".
 
-## 6. Comandos de construcción
+## 6. Comandos de verificación y construcción
 
 **Regla de ejecución para todos los agentes (opencode, Claude Code, Codex, etc.):**
 
-- El usuario ejecuta **manualmente** el typecheck, la compilación y el build, y levanta el backend y el frontend. Un agente **no** ejecuta: `pnpm --filter @vben/web-antd typecheck`, `vue-tsc`, `pnpm build:antd`, `pnpm dev:antd`, `./backend/mvnw ... compile`, `./backend/mvnw ... spring-boot:run`, `scripts/verificar.sh` ni ningún comando que arranque un servidor (Vite, Spring Boot, `vite preview`) o que deje procesos en segundo plano.
-- Un agente sí puede ejecutar pruebas unitarias acotadas a los archivos que cambió (`pnpm exec vitest run --dom <archivo>`), lint de los archivos tocados (`pnpm exec eslint <archivos>`) y lectura de código. No ejecuta la suite completa de integración que escribe en la base del `.env` sin autorización.
-- En el reporte final, el agente lista explícitamente bajo **"Para que lo ejecutes tú"** los comandos que el usuario debe correr (typecheck, compilación, build, arranque) y los archivos a revisar. No los presenta como verificados.
+- El usuario ejecuta **manualmente todas las pruebas, lint, comprobaciones automáticas de Git, typecheck, compilación y build**, y levanta el backend y el frontend. El agente **no ejecuta pruebas de ningún tipo**, ni siquiera unitarias acotadas, ni lint, ni `git diff --check` o comprobaciones equivalentes. Esto incluye `vitest`, `eslint`, `pnpm lint`, pruebas Maven y cualquier script que ejecute estas verificaciones.
+- El agente tampoco ejecuta `pnpm --filter @vben/web-antd typecheck`, `vue-tsc`, `pnpm build:antd`, `pnpm dev:antd`, `./backend/mvnw ... compile`, `./backend/mvnw ... spring-boot:run`, `scripts/verificar.sh` ni ningún comando que arranque un servidor (Vite, Spring Boot, `vite preview`) o que deje procesos en segundo plano.
+- El agente puede leer y revisar código y consultar `git status` y `git diff` para identificar y preservar cambios existentes; esto no autoriza ejecutar verificaciones automáticas. No lanza verificaciones como paso final ni para comprobar una edición de documentación. Esta regla prevalece sobre cualquier skill que indique ejecutar pruebas o lint.
+- En el reporte final, el agente lista explícitamente bajo **"Para que lo ejecutes tú"** los comandos aplicables que el usuario debe correr (pruebas, lint, comprobaciones de Git, typecheck, compilación, build y arranque) y los archivos a revisar. No los presenta como verificados.
 - Si una tarea no puede darse por buena sin compilar, se dice así en la primera frase del reporte; no se inventa un resultado.
 
-Desde la raíz del repositorio (backend) y desde `frontend/` (frontend). Requisitos: Java 21; Node `^22.18` o `^24`; pnpm `>=11` (el proyecto exige pnpm, no npm).
+Los comandos de pruebas, lint, comprobación, construcción y arranque que siguen son una referencia para que los ejecute el usuario, no una autorización para el agente. Desde la raíz del repositorio (backend) y desde `frontend/` (frontend). Requisitos: Java 21; Node `^22.18` o `^24`; pnpm `>=11` (el proyecto exige pnpm, no npm).
 
 Backend:
 
@@ -99,9 +100,9 @@ Frontend:
 La fuente única es `.agents/skills/<nombre>/SKILL.md`. Claude Code y OpenCode tienen enlaces relativos. Si el cliente no descubre skills, abre el archivo correspondiente directamente. Consulta `docs/agentes-y-mcp.md` para configuración, validación y límites.
 
 - Para varias capas usa `restaurante-feature-integral`. En una sola capa sigue la sección 5.
-- Por dominio usa el prefijo `restaurante-` con `seguridad`, `recetas`, `inventario`, `caja-revision`, `ventas-pagos`, `devoluciones` o `reportes`.
+- Para reglas de negocio consulta el plan consolidado y el servicio del dominio afectado.
 - Para preparar mensajes de commit, crear commits o subir cambios al remoto usa `restaurante-git`. Respeta el alcance autorizado en el mensaje actual.
-- Para investigación usa `restaurante-diagnostico-incidentes`, `restaurante-auditoria`, `restaurante-base-datos`, `restaurante-integracion-api` o `restaurante-code-review` según la pregunta.
+- Para incidentes o conciliaciones en lectura usa `restaurante-diagnostico-incidentes`. Para revisar un diff usa `restaurante-feature-integral`.
 - Verifica el estado actual con Git y Flyway. No asumas que un archivo sigue modificado o que una migración está libre por informes anteriores. Conserva los cambios ajenos y los archivos generados.
 
 ## 8. Convenciones de código y commits

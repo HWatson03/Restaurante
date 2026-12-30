@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Plan por etapas"
-  short_description: "Restaurante Yaps · Plan por etapas"
-  default_prompt: "Usa $restaurante-etapas para esta tarea. ¿Qué falta para cerrar la etapa 8?"

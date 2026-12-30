@@ -6,5 +6,9 @@
   {
     "query": "Contrasta rutas dinámicas de inventario con OpenAPI.",
     "should_trigger": false
+  },
+  {
+    "query": "¿Por qué sigue funcionando un permiso revocado?",
+    "should_trigger": true
   }
 ]

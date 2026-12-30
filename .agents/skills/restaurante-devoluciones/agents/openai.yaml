@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Devoluciones y reposición"
-  short_description: "Restaurante Yaps · Devoluciones y reposición"
-  default_prompt: "Usa $restaurante-devoluciones para esta tarea. Revisa la devolución de una bebida cerrada pagada por QR."

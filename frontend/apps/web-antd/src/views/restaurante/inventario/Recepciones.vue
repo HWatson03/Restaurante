@@ -11,7 +11,7 @@ import type {
   SolicitudRecepcion,
 } from '#/api/restaurante/recepciones';
 
-import { computed, h, nextTick, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
@@ -23,7 +23,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  notification,
   Select,
   Spin,
   Table,
@@ -31,7 +30,7 @@ import {
   theme,
 } from 'ant-design-vue';
 
-import { listarUnidades } from '#/api/restaurante/catalogo';
+import { crearProducto, listarUnidades } from '#/api/restaurante/catalogo';
 import {
   listarRecepciones,
   opcionesFiltrosRecepciones,
@@ -39,15 +38,16 @@ import {
 } from '#/api/restaurante/recepciones';
 import { useSesionStore } from '#/store/sesion';
 import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
+import { notificarExito } from '#/utils/notificaciones-api';
 import { formatearCantidad, formatearFechaHora, intentar, requerir } from '#/utils/restaurante';
 
 const props = defineProps<{ activa: boolean; articulos: Producto[] }>();
-const emit = defineEmits<{ guardada: [] }>();
+const emit = defineEmits<{ articuloCreado: [producto: Producto]; guardada: [] }>();
 const sesion = useSesionStore();
 const { token: tokensAntd } = theme.useToken();
-const [notificaciones, Notificaciones] = notification.useNotification();
 const puedeRecibir = computed(() => sesion.tiene('inventario.entradas'));
 const puedeDespiezar = computed(() => puedeRecibir.value && sesion.tiene('cocina.preparar'));
+const puedeCrearInsumo = computed(() => puedeRecibir.value && sesion.tiene('menu.editar') && sesion.tiene('catalogos.consultar'));
 
 const TAMANO_PAGINA = 20;
 const pagina = ref(0);
@@ -104,6 +104,17 @@ const filasHistorial = computed(() =>
 );
 
 const unidades = ref<Unidad[]>([]);
+const cargandoUnidades = ref(false);
+const errorUnidades = ref(false);
+const filaNuevoInsumo = ref<number>();
+const creandoInsumo = computed(() => filaNuevoInsumo.value !== undefined);
+const nombreInsumo = ref('');
+const unidadInsumo = ref<number>();
+const guardandoInsumo = ref(false);
+const erroresInsumo = ref(false);
+const confirmarDescarteInsumo = ref(false);
+const unidadesActivas = computed(() => unidades.value.filter((unidad) => unidad.activa));
+let versionInsumo = 0;
 const cargando = ref(false);
 const errorCarga = ref(false);
 const abierto = ref(false);
@@ -133,7 +144,6 @@ let intento: undefined | { clave: string; cuerpo: string };
 let disparador: HTMLElement | undefined;
 let focoAntesDeCerrar: HTMLElement | undefined;
 let confirmacionPendiente: string | undefined;
-let versionConfirmacion = 0;
 const opciones = computed(() =>
   props.articulos
     .filter((a) => a.activo && (!origen.value || (a.tipo === 'INSUMO' && a.idProducto !== origen.value.idProducto)))
@@ -156,9 +166,73 @@ function mostrarTamano(fila: Fila) {
 
 async function cargarUnidades() {
   const sucursal = sesion.idSucursal;
+  const version = versionInsumo;
   if (sucursal === null || !sesion.tiene('catalogos.consultar')) return;
+  cargandoUnidades.value = true;
+  errorUnidades.value = false;
   const lista = await intentar(() => listarUnidades(sucursal));
-  if (lista && sucursal === sesion.idSucursal) unidades.value = lista;
+  if (version !== versionInsumo || sucursal !== sesion.idSucursal) return;
+  cargandoUnidades.value = false;
+  errorUnidades.value = !lista;
+  if (lista) unidades.value = lista;
+}
+
+async function abrirNuevoInsumo(fila: Fila) {
+  if (!puedeCrearInsumo.value || guardando.value) return;
+  filaNuevoInsumo.value = fila.clave;
+  nombreInsumo.value = '';
+  unidadInsumo.value = undefined;
+  erroresInsumo.value = false;
+  confirmarDescarteInsumo.value = false;
+  if (!cargandoUnidades.value) void cargarUnidades();
+  await nextTick();
+  document.getElementById(idCampo('nombre-insumo'))?.focus();
+}
+
+async function volverARecepcion() {
+  const clave = filaNuevoInsumo.value;
+  filaNuevoInsumo.value = undefined;
+  confirmarDescarteInsumo.value = false;
+  await nextTick();
+  if (modalVisible.value) document.getElementById(idCampo('articulo', clave))?.focus();
+}
+
+async function seguirConInsumo() {
+  confirmarDescarteInsumo.value = false;
+  await nextTick();
+  document.getElementById(idCampo('nombre-insumo'))?.focus();
+}
+
+async function guardarInsumo() {
+  const sucursal = sesion.idSucursal;
+  if (!puedeCrearInsumo.value || guardandoInsumo.value || confirmarDescarteInsumo.value ||
+      !creandoInsumo.value || cargandoUnidades.value || errorUnidades.value || sucursal === null) return;
+  erroresInsumo.value = true;
+  const unidadValida = unidadesActivas.value.some((unidad) => unidad.idUnidadMedida === unidadInsumo.value);
+  if (!nombreInsumo.value.trim() || !unidadValida) {
+    await nextTick();
+    document.getElementById(idCampo(nombreInsumo.value.trim() ? 'unidad-insumo' : 'nombre-insumo'))?.focus();
+    return;
+  }
+  const version = versionInsumo;
+  const clave = filaNuevoInsumo.value;
+  guardandoInsumo.value = true;
+  const producto = await intentar(() => crearProducto({
+    idSucursal: sucursal,
+    idUnidadBase: unidadInsumo.value,
+    nombre: nombreInsumo.value.trim(),
+    permiteDevolucion: false,
+    permiteReposicion: false,
+    tipo: 'INSUMO',
+  }));
+  if (version !== versionInsumo || sucursal !== sesion.idSucursal) return;
+  guardandoInsumo.value = false;
+  if (!producto) return;
+  emit('articuloCreado', producto);
+  const fila = filas.value.find((actual) => actual.clave === clave);
+  if (fila) fila.idProducto = producto.idProducto;
+  await volverARecepcion();
+  if (modalVisible.value) notificarExito('Insumo creado', idCampo('insumo-creado'));
 }
 
 const cantidadDecimal = new Intl.NumberFormat('en-US', {
@@ -247,6 +321,8 @@ async function agregarOtraFila() {
 }
 
 function abrir(detalle?: DetalleRecepcion, evento?: MouseEvent) {
+  if (guardando.value || guardandoInsumo.value) return;
+  filaNuevoInsumo.value = undefined;
   disparador = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : undefined;
   origen.value = detalle;
   cantidadOrigen.value = undefined;
@@ -265,7 +341,7 @@ function idCampo(campo: string, clave?: number) {
 }
 
 function enfocarPrimerCampo() {
-  const id = origen.value ? idCampo('origen') : idCampo('articulo', filas.value[0]?.clave);
+  const id = creandoInsumo.value ? idCampo('nombre-insumo') : origen.value ? idCampo('origen') : idCampo('articulo', filas.value[0]?.clave);
   document.getElementById(id)?.focus();
 }
 
@@ -274,6 +350,18 @@ watch([modalVisible, cuerpoModal], ([visible, cuerpo]) => {
 }, { flush: 'post' });
 
 async function solicitarCierre() {
+  if (guardandoInsumo.value) return;
+  if (creandoInsumo.value) {
+    if (confirmarDescarteInsumo.value) return;
+    if (!nombreInsumo.value.trim() && unidadInsumo.value === undefined) {
+      await volverARecepcion();
+    } else {
+      confirmarDescarteInsumo.value = true;
+      await nextTick();
+      document.getElementById(idCampo('seguir-insumo'))?.focus();
+    }
+    return;
+  }
   if (guardando.value || confirmarDescarte.value) return;
   const tieneDatos = cantidadOrigen.value != null || filas.value.some((fila) =>
     fila.idProducto != null || fila.recibida != null || !!fila.observada ||
@@ -311,26 +399,7 @@ function restaurarFoco() {
 }
 
 function mostrarConfirmacion(titulo: string) {
-  const clave = idCampo('confirmacion');
-  const version = ++versionConfirmacion;
-  const cerrar = () => {
-    if (version === versionConfirmacion) notificaciones.destroy(clave);
-  };
-  notificaciones.success({
-    btn: () => h(Button, { size: 'small', onClick: cerrar }, () => 'Cerrar'),
-    class: 'notificacion-recepcion',
-    description: () => h('span', {
-      'aria-hidden': 'true',
-      class: 'notificacion-recepcion-progreso',
-      key: version,
-      onAnimationend: cerrar,
-    }),
-    duration: 0,
-    key: clave,
-    message: titulo,
-    placement: 'topRight',
-    top: 64,
-  });
+  notificarExito(titulo, idCampo('confirmacion'));
 }
 
 function puedeUsarComoOrigen(detalle: DetalleRecepcion) {
@@ -360,7 +429,7 @@ function errorVisible(clave: number, campo: keyof ReturnType<typeof erroresDeFil
 
 async function guardar() {
   const sucursal = sesion.idSucursal;
-  if (guardando.value || confirmarDescarte.value || !puedeRecibir.value || sucursal === null) return;
+  if (guardando.value || creandoInsumo.value || confirmarDescarte.value || !puedeRecibir.value || sucursal === null) return;
   if (origen.value && !puedeDespiezar.value) return;
   mostrarErrores.value = true;
   let primerError = errorOrigen.value ? idCampo('origen') : undefined;
@@ -407,7 +476,17 @@ onMounted(() => {
   void cargarUnidades();
 });
 
+onBeforeUnmount(() => {
+  versionInsumo++;
+});
+
 watch(() => sesion.idSucursal, () => {
+  versionInsumo++;
+  abierto.value = false;
+  filaNuevoInsumo.value = undefined;
+  guardandoInsumo.value = false;
+  confirmarDescarteInsumo.value = false;
+  cargandoUnidades.value = false;
   registros.value = [];
   opcionesHistorial.value = undefined;
   errorFiltros.value = false;
@@ -426,7 +505,6 @@ watch(() => sesion.idSucursal, () => {
       </Button>
     </template>
 
-    <component :is="Notificaciones" />
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
       <Input.Search
@@ -564,29 +642,76 @@ watch(() => sesion.idSucursal, () => {
       :open="modalVisible"
       :after-close="restaurarFoco"
       :closable="false"
-      :keyboard="!guardando"
+      :keyboard="!guardando && !guardandoInsumo"
       :mask-closable="false"
       wrap-class-name="modal-recepcion-insumos"
-      width="800px"
+      :width="creandoInsumo ? '520px' : '800px'"
       centered
       @cancel="solicitarCierre"
     >
       <template #title>
         <div class="flex min-h-8 items-center justify-between gap-4">
-          <span class="text-base font-semibold">{{ origen ? 'Registrar despiece' : 'Recibir insumos' }}</span>
+          <span class="text-base font-semibold">{{ creandoInsumo ? 'Nuevo insumo' : origen ? 'Registrar despiece' : 'Recibir insumos' }}</span>
           <button
             type="button"
             class="cerrar-modal-recepcion"
             aria-label="Cerrar"
             title="Cerrar"
-            :disabled="guardando"
+            :disabled="guardando || guardandoInsumo"
             @click="solicitarCierre"
           >
             <IconifyIcon aria-hidden="true" class="size-5" icon="lucide:x" />
           </button>
         </div>
       </template>
-      <div ref="cuerpoModal" class="space-y-4">
+      <form
+        v-if="creandoInsumo"
+        :id="idCampo('formulario-insumo')"
+        class="grid gap-4"
+        @submit.prevent="guardarInsumo"
+      >
+        <label class="grid gap-1.5">
+          <span>Nombre del insumo *</span>
+          <Input
+            :id="idCampo('nombre-insumo')"
+            v-model:value="nombreInsumo"
+            :disabled="guardandoInsumo"
+            :maxlength="160"
+            :aria-invalid="erroresInsumo && !nombreInsumo.trim()"
+            :aria-describedby="erroresInsumo && !nombreInsumo.trim() ? idCampo('nombre-insumo-error') : undefined"
+            :status="erroresInsumo && !nombreInsumo.trim() ? 'error' : undefined"
+            placeholder="Ej. Harina de trigo"
+          />
+          <span v-if="erroresInsumo && !nombreInsumo.trim()" :id="idCampo('nombre-insumo-error')" class="text-xs text-destructive">
+            Escribe el nombre del insumo.
+          </span>
+        </label>
+        <label class="grid gap-1.5">
+          <span>Cómo se cuenta el stock *</span>
+          <Select
+            :id="idCampo('unidad-insumo')"
+            v-model:value="unidadInsumo"
+            :disabled="guardandoInsumo || cargandoUnidades || errorUnidades"
+            :loading="cargandoUnidades"
+            :options="unidadesActivas.map((unidad) => ({ label: `${unidad.nombre} (${unidad.simbolo})`, value: unidad.idUnidadMedida }))"
+            :aria-invalid="erroresInsumo && !unidadInsumo"
+            :aria-describedby="idCampo('unidad-insumo-ayuda')"
+            :status="erroresInsumo && !unidadInsumo ? 'error' : undefined"
+            show-search
+            option-filter-prop="label"
+            placeholder="Elegir cómo se cuenta"
+          />
+          <span :id="idCampo('unidad-insumo-ayuda')" class="text-xs" :class="erroresInsumo && !unidadInsumo ? 'text-destructive' : 'text-muted-foreground'">
+            {{ erroresInsumo && !unidadInsumo ? 'Selecciona una unidad de medida.' : 'Ejemplos: harina por kilo, aceite por litro o huevos por unidad.' }}
+          </span>
+        </label>
+        <Alert v-if="errorUnidades" type="error" show-icon message="No se pudieron cargar las unidades de medida.">
+          <template #action><Button size="small" :disabled="guardandoInsumo" @click="cargarUnidades">Reintentar</Button></template>
+        </Alert>
+        <Alert v-else-if="!cargandoUnidades && !unidadesActivas.length" type="warning" show-icon message="No hay unidades de medida activas. Debes configurar una en Catálogo → Unidades de medida para crear el insumo." />
+        <p class="text-sm text-muted-foreground">Al guardar, el insumo quedará seleccionado en esta recepción. Luego podrás registrar la cantidad recibida.</p>
+      </form>
+      <div v-show="!creandoInsumo" ref="cuerpoModal" class="space-y-4">
         <label v-if="origen" class="grid max-w-xs gap-1.5">
           <span>Cuántas unidades de {{ origen.nombreProducto }} vas a despiezar</span>
           <InputNumber
@@ -635,8 +760,20 @@ watch(() => sesion.idSucursal, () => {
               ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]'
               : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'"
           >
-            <label class="grid min-w-0 gap-1">
-              <span>{{ origen ? 'Pieza obtenida' : 'Artículo recibido' }}</span>
+            <div class="grid min-w-0 content-start gap-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label :for="idCampo('articulo', fila.clave)">{{ origen ? 'Pieza obtenida' : 'Artículo recibido' }}</label>
+                <Button
+                  v-if="puedeCrearInsumo"
+                  size="small"
+                  class="recepciones-agregar"
+                  :disabled="guardando || confirmarDescarte"
+                  @click="abrirNuevoInsumo(fila)"
+                >
+                  <template #icon><IconifyIcon aria-hidden="true" class="mr-1 inline-block size-3.5 align-text-bottom" icon="lucide:plus" /></template>
+                  Nuevo insumo
+                </Button>
+              </div>
               <Select
                 :id="idCampo('articulo', fila.clave)"
                 v-model:value="fila.idProducto"
@@ -652,7 +789,7 @@ watch(() => sesion.idSucursal, () => {
               <span v-if="errorVisible(fila.clave, 'articulo')" :id="idCampo('articulo-error', fila.clave)" class="text-xs text-destructive">
                 Selecciona un artículo.
               </span>
-            </label>
+            </div>
             <label class="grid gap-1">
               <span>
                 {{ origen ? 'Total obtenido' : 'Total recibido' }}<template v-if="unidadArticulo(fila)"> ({{ unidadArticulo(fila)?.simbolo }})</template>
@@ -765,7 +902,24 @@ watch(() => sesion.idSucursal, () => {
         </Button>
       </div>
       <template #footer>
-        <div v-if="confirmarDescarte" class="space-y-3">
+        <template v-if="creandoInsumo">
+          <div v-if="confirmarDescarteInsumo" class="space-y-3">
+            <Alert type="warning" show-icon message="¿Descartar el nuevo insumo sin guardar?" />
+            <div class="flex flex-wrap justify-end gap-2">
+              <Button :id="idCampo('seguir-insumo')" @click="seguirConInsumo">Seguir editando</Button>
+              <Button danger @click="volverARecepcion">Descartar cambios</Button>
+            </div>
+          </div>
+          <Button
+            v-else
+            type="primary"
+            html-type="submit"
+            :form="idCampo('formulario-insumo')"
+            :loading="guardandoInsumo"
+            :disabled="cargandoUnidades || errorUnidades || !unidadesActivas.length || !puedeCrearInsumo"
+          >Guardar insumo</Button>
+        </template>
+        <div v-else-if="confirmarDescarte" class="space-y-3">
           <Alert type="warning" show-icon message="¿Descartar los datos sin registrar?" />
           <div class="flex flex-wrap justify-end gap-2">
             <Button :id="idCampo('seguir-editando')" @click="seguirEditando">Seguir editando</Button>
@@ -781,35 +935,6 @@ watch(() => sesion.idSucursal, () => {
 </template>
 
 <style scoped>
-:global(.ant-notification-notice.notificacion-recepcion) {
-  overflow: hidden;
-  border-inline-start: 4px solid hsl(var(--success));
-}
-
-:global(.notificacion-recepcion-progreso) {
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background-color: hsl(var(--success));
-  animation: recepcion-confirmacion-tiempo 5s linear forwards;
-  transform-origin: left;
-}
-
-:global(.notificacion-recepcion:hover .notificacion-recepcion-progreso),
-:global(.notificacion-recepcion:focus-within .notificacion-recepcion-progreso) {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :global(.notificacion-recepcion-progreso) {
-    animation-timing-function: steps(1, end);
-  }
-}
-
-@keyframes recepcion-confirmacion-tiempo {
-  to { transform: scaleX(0); }
-}
-
 :global(.modal-recepcion-insumos .ant-modal-content) {
   display: flex;
   flex-direction: column;
@@ -843,19 +968,18 @@ watch(() => sesion.idSucursal, () => {
   height: 2rem;
   flex-shrink: 0;
   place-items: center;
-  border: 1px solid hsl(var(--border));
+  border: 1px solid hsl(var(--destructive));
   border-radius: 50%;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
 }
 
 .cerrar-modal-recepcion:hover:not(:disabled) {
-  border-color: hsl(var(--foreground));
-  background: hsl(var(--accent));
+  background: hsl(var(--destructive) / 0.2);
 }
 
 .cerrar-modal-recepcion:focus-visible {
-  outline: 2px solid hsl(var(--primary));
+  outline: 2px solid hsl(var(--destructive));
   outline-offset: 2px;
 }
 

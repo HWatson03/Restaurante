@@ -62,6 +62,7 @@ export interface Producto {
   agotado: boolean;
   archivado: boolean;
   descripcion: null | string;
+  icono?: null | string;
   idCategoriaMenu: null | number;
   idProducto: number;
   idSucursal: number;
@@ -75,6 +76,7 @@ export interface Producto {
 
 export interface ProductoSolicitud {
   descripcion?: string;
+  icono?: null | string;
   idCategoriaMenu?: number;
   idSucursal: number;
   idUnidadBase?: number;
@@ -88,6 +90,7 @@ export interface ProductoSolicitud {
 
 export interface ProductoEdicion {
   descripcion?: string;
+  icono?: null | string;
   idCategoriaMenu?: number;
   idUnidadBase?: number;
   nombre: string;
@@ -213,6 +216,15 @@ export const cambiarActivoProducto = (
 ) =>
   patch<unknown>(`/v1/catalogo/productos/${idProducto}/activo`, undefined, {
     params: { activo, idSucursal },
+  });
+
+export const cambiarIconoProducto = (
+  idProducto: number,
+  idSucursal: number,
+  icono: null | string,
+) =>
+  patch<void>(`/v1/catalogo/productos/${idProducto}/icono`, { icono }, {
+    params: { idSucursal },
   });
 
 export const eliminarProducto = (idProducto: number, idSucursal: number) =>

@@ -5,7 +5,7 @@ description: "Comprobar que el frontend (frontend/apps/web-antd/src/api/restaura
 
 # Integración front ↔ back
 
-Consulta `backend/openapi/openapi.yaml` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`. Sigue `AGENTS.md` §§4–6. Para editar espera aprobación del plan. El usuario compila, ejecuta typecheck y build e inicia los servidores.
+Consulta `backend/openapi/openapi.yaml` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`.
 
 ## Cómo se comunican
 - El frontend usa `requestClient` (`src/api/request.ts`) con `baseURL = /api` (`VITE_GLOB_API_URL`). Las rutas en `src/api/restaurante/*.ts` empiezan en `/v1/...`, así que la URL final es `/api/v1/...`.
@@ -18,8 +18,8 @@ Consulta `backend/openapi/openapi.yaml` y la sección aplicable de `docs/plan-im
 2. Listar rutas del backend: buscar `@GetMapping|@PostMapping|@PutMapping|@PatchMapping|@DeleteMapping` en `backend/src/main/java`, combinando con el `@RequestMapping` de clase (`/api/v1/<dominio>`).
 3. Cruzar por método + ruta. Las variables `${...}` del frontend equivalen a `{...}` del backend.
 4. Verificar el permiso (`@PreAuthorize`) y que la vista oculta la acción solo como comodidad.
-5. Confirmar que la ruta aparece en `backend/openapi/openapi.yaml`. Si no, añadirla (regla de `AGENTS.md`).
-6. Dejar al usuario: `pnpm --filter @vben/web-antd typecheck` y `pnpm exec vitest run --dom apps/web-antd/src`.
+5. Confirmar que la ruta aparece en `backend/openapi/openapi.yaml`. Documenta discrepancias en revisiones de lectura. En cambios aprobados sincroniza el contrato.
+6. Contrasta el DTO y los tipos TypeScript, incluidos campos opcionales, respuestas vacías y errores.
 
 
 ## Errores frecuentes

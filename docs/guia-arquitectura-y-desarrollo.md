@@ -161,16 +161,16 @@ Según `plan-implementacion-por-etapas.md`:
 Procedimiento completo: skill `restaurante-backend-modulo`.
 
 **Cambiar el esquema**
-Nueva migración `V<n+1>__descripcion.sql`, nunca editar las existentes. Skill `restaurante-migraciones-flyway`.
+Nueva migración `V<n+1>__descripcion.sql`, nunca editar las existentes. Skill `restaurante-base-datos`.
 
 **Agregar una pantalla**
 Llamada en `api/restaurante/`, vista en `views/restaurante/<modulo>/index.vue`, ruta en `router/routes/modules/restaurante.ts`, permisos para ocultar acciones, pruebas de utilidades. Skill `restaurante-frontend-vben`.
 
 **Avanzar una etapa**
-Sigue la sección 5 del plan: entregables, criterios de cierre y validación contra PostgreSQL antes de marcarla como completada. Skill `restaurante-etapas`.
+Sigue la sección 5 del plan: entregables, criterios de cierre y validación contra PostgreSQL antes de marcarla como completada.
 
 **Antes de cerrar cualquier cambio**
-Skill `restaurante-verificacion`: qué comandos ejecutar según los archivos tocados y cómo reportar el resultado.
+Consulta AGENTS.md §§5–6 para reportar el resultado y dejar los comandos de verificación al usuario.
 
 ## 8. Deuda técnica y datos inconsistentes conocidos
 

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Inventario y reservas"
-  short_description: "Restaurante Yaps · Inventario y reservas"
-  default_prompt: "Usa $restaurante-inventario para esta tarea. El disponible disminuye dos veces al cobrar."

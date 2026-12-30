@@ -92,22 +92,24 @@ export const registrarEntrada = (
     fechaVencimiento?: string;
     referencia?: string;
   },
+  clave?: string,
 ) =>
   requestClient.post<Movimiento>(
     `${base(idSucursal, idProducto)}/entradas`,
     body,
-    idempotencia(),
+    idempotencia(clave),
   );
 
 export const registrarMerma = (
   idSucursal: number,
   idProducto: number,
   body: { cantidad: number; motivo: string; referencia: string },
+  clave?: string,
 ) =>
   requestClient.post<Movimiento[]>(
     `${base(idSucursal, idProducto)}/mermas`,
     body,
-    idempotencia(),
+    idempotencia(clave),
   );
 
 export const registrarAjuste = (
@@ -119,11 +121,12 @@ export const registrarAjuste = (
     motivo: string;
     referencia: string;
   },
+  clave?: string,
 ) =>
   requestClient.post<Movimiento[]>(
     `${base(idSucursal, idProducto)}/ajustes`,
     body,
-    idempotencia(),
+    idempotencia(clave),
   );
 
 export const revertirMovimiento = (

@@ -1,18 +1,18 @@
 ---
 name: restaurante-backend-modulo
-description: "Implementar o cambiar código del backend Spring Boot del restaurante dentro de un dominio existente (acceso, catalogo, inventario, caja, ventas, reportes): entidades, servicios, controladores, DTOs, permisos, sucursal, idempotencia y OpenAPI. Usar cuando se toque backend/src/main/java."
+description: "Implementar o cambiar código del backend Spring Boot del restaurante dentro de un dominio existente (acceso, catalogo, inventario, caja, ventas, reportes): entidades, servicios, controladores, DTOs, JWT, suplantación, permisos efectivos, sucursal, idempotencia y OpenAPI. Usar cuando se toque backend/src/main/java."
 ---
 
 # Backend de dominio del restaurante
 
-Consulta `backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`. Sigue `AGENTS.md` §§4–6. Para editar espera aprobación del plan. El usuario compila, ejecuta typecheck y build e inicia los servidores.
+Consulta `backend/src/main/java/res/restaurante/restaurante/ventas/VentaService.java` y la sección aplicable de `docs/plan-implementacion-por-etapas.md`.
 
 Usa esta skill para cualquier cambio en `backend/src/main/java/res/restaurante/restaurante/`. Lee `AGENTS.md` (líneas rojas) si aún no lo hiciste.
 
 ## 1. Antes de escribir código
 
 1. Abre el controlador y el servicio del dominio más parecido. Copia su forma, nombres y estilo de excepciones.
-2. Busca el permiso que aplica en `acceso/Permiso.java`. Si no existe, es un cambio de esquema y de permisos: sigue también la skill `restaurante-migraciones-flyway`.
+2. Busca el permiso que aplica en `acceso/Permiso.java`. Si no existe, es un cambio de esquema y de permisos: sigue también la skill `restaurante-base-datos`.
 3. Revisa `docs/plan-implementacion-por-etapas.md` (sección 3, reglas del dominio) para confirmar la regla de negocio. Si no está escrita, pregunta.
 
 ## 2. Capas (no mezclarlas)
@@ -41,6 +41,10 @@ Usa esta skill para cualquier cambio en `backend/src/main/java/res/restaurante/r
 - **Historia:** no borres ni edites registros confirmados. Corrige con movimientos compensatorios vinculados.
 - **Logs:** nunca registres contraseñas, tokens, `JWT_SECRET` ni datos de pago.
 
+### Cambios de acceso
+
+Sigue el principal desde PermisoAutorizacion hasta AccesoService.permisos y AccesoRepository.permisosEfectivos. Contrasta rol, concesiones y denegaciones vigentes para la sucursal. La denegación prevalece. Revisa la petición siguiente a una revocación, el último administrador y la atribución del actor en JwtSuplantacionTest. Distingue falta de permiso (403) de recurso ajeno (404).
+
 ## 4. Nombres y estilo
 
 - Dominio en español (`SesionCaja`, `RetiroPropietario`, `pedidos_borrador`). Mantén el idioma del archivo que editas.
@@ -55,7 +59,7 @@ Cada endpoint nuevo o modificado se documenta en `backend/openapi/openapi.yaml`:
 
 - Regla de negocio sin base de datos: prueba unitaria `XxxTest.java` (p. ej. `CajaRulesTest`).
 - Flujo con base, concurrencia o idempotencia: `XxxEtapaNIntegrationTest.java`, en `backend/src/test/java/res/restaurante/restaurante/<dominio>/`.
-- Las pruebas de integración usan la base del `.env`. Antes de ejecutarlas, confirma con el usuario que es seguro (pueden escribir datos).
+- Las pruebas de integración usan la base del `.env`. Advierte al usuario que pueden escribir datos.
 - Añade al menos: caso exitoso, permiso denegado, sucursal ajena (404), entrada inválida (400), y reintento con la misma clave si escribe.
 
 ## 7. Checklist antes de terminar
@@ -65,10 +69,10 @@ Cada endpoint nuevo o modificado se documenta en `backend/openapi/openapi.yaml`:
 - [ ] Permiso verificado en servidor y filtro por sucursal.
 - [ ] Errores con `ResponseStatusException`; sin datos internos.
 - [ ] Dinero y cantidades en `BigDecimal`.
-- [ ] Migración nueva si hay cambio de esquema (skill `restaurante-migraciones-flyway`).
+- [ ] Migración nueva si hay cambio de esquema (skill `restaurante-base-datos`).
 - [ ] OpenAPI actualizado.
 - [ ] Compilación manual del usuario: `./backend/mvnw -o -q -f backend/pom.xml -DskipTests compile`.
-- [ ] Pruebas añadidas y ejecutadas (o explicado por qué no).
+- [ ] Pruebas propuestas o añadidas y ejecución pendiente del usuario.
 
 ## Control de salida
 

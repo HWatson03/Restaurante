@@ -6,5 +6,9 @@
   {
     "query": "Revisa la devolución de una bebida cerrada pagada por QR.",
     "should_trigger": false
+  },
+  {
+    "query": "Revisa el diff sin modificar archivos.",
+    "should_trigger": true
   }
 ]

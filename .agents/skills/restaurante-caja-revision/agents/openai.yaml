@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Caja y custodia"
-  short_description: "Restaurante Yaps · Caja y custodia"
-  default_prompt: "Usa $restaurante-caja-revision para esta tarea. Comprueba un cierre con retiro posterior."

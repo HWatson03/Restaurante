@@ -3,25 +3,19 @@ import type { TableColumnsType } from 'ant-design-vue';
 
 import type { EstadoCocina, Pendiente } from '#/api/restaurante/cocina';
 
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+
+import { IconifyIcon } from '@vben/icons';
 
 import {
   Alert,
   Button,
   Card,
   Checkbox,
-  Col,
   Input,
   InputNumber,
-  message,
-  Modal,
-  Radio,
-  RadioGroup,
-  Row,
-  Segmented,
+  Popover,
   Select,
-  SelectOption,
-  Space,
   Table,
   Tag,
 } from 'ant-design-vue';
@@ -32,6 +26,7 @@ import * as ventas from '#/api/restaurante/ventas';
 import { useSesionStore } from '#/store/sesion';
 import { disponibilidad } from '#/utils/cocina';
 import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
+import { notificarApi, notificarExito } from '#/utils/notificaciones-api';
 import { paginasSiguientes } from '#/utils/paginacion';
 import { usePestanaActiva } from '#/utils/pestana-activa';
 import {
@@ -40,9 +35,11 @@ import {
   intentar,
   requerir,
 } from '#/utils/restaurante';
-import { agruparVariantes, calcularCobro } from '#/utils/venta';
+import { calcularCobro } from '#/utils/venta';
 
+import CartaVenta from './CartaVenta.vue';
 import CocinaViva from './CocinaViva.vue';
+import DialogoVentas from './DialogoVentas.vue';
 
 defineOptions({ name: 'Ventas' });
 
@@ -52,11 +49,25 @@ const sesion = useSesionStore();
 const puedeCobrar = computed(() => sesion.tiene('ventas.cobrar'));
 const puedeDevolver = computed(() => sesion.tiene('ventas.devolver'));
 const puedeConsumo = computed(() => sesion.tiene('ventas.cobrar'));
+function avisar(mensaje: string) {
+  notificarApi({ clave: 'ventas-revision', mensaje, tipo: 'warning', titulo: 'Revisa los datos' });
+}
+function notificarVenta(titulo: string) { notificarExito(titulo, 'ventas-operacion'); }
+let confirmacionPendiente = '';
+function alCerrarDialogo() {
+  if (!confirmacionPendiente || !pestanaActiva.value) return;
+  const titulo = confirmacionPendiente;
+  confirmacionPendiente = '';
+  notificarVenta(titulo);
+}
+
 
 type Seccion = 'cocina' | 'consulta' | 'consumo' | 'pendientes' | 'pos';
 const seccion = ref<Seccion>('pos');
 const cocina = ref<EstadoCocina>();
 const desactualizada = ref(false);
+const actualizandoCocina = ref(false);
+const ultimaConsultaCocina = ref<null | number>(null);
 const insumos = ref<api.Producto[]>([]);
 const nombreReferencia = ref('');
 const paraLlevar = ref(false);
@@ -64,14 +75,14 @@ const tamanoConfirmado = ref(false);
 const reserva = ref<Pendiente[]>([]);
 const accesoCocina = computed(() => sesion.tiene('cocina.consultar'));
 const cuenta = computed(() => new Set(cocina.value?.pendientes.map(p => p.id_despacho)).size);
-const SECCIONES = computed(() => [
-  { label: 'Nueva venta', value: 'pos' },
+const SECCIONES = computed<{ icon: string; label: string; value: Seccion }[]>(() => [
+  { icon: 'lucide:shopping-cart', label: 'Nueva venta', value: 'pos' },
   ...(accesoCocina.value ? [
-    { label: 'Cocina en vivo', value: 'cocina' },
-    { label: `Pendientes (${cuenta.value})`, value: 'pendientes' },
+    { icon: 'lucide:clipboard-list', label: 'Pendientes', value: 'pendientes' as const },
+    { icon: 'lucide:chef-hat', label: 'Cocina en vivo', value: 'cocina' as const },
   ] : []),
-  { label: 'Historial', value: 'consulta' },
-  { label: 'Consumo interno', value: 'consumo' },
+  { icon: 'lucide:history', label: 'Historial', value: 'consulta' },
+  ...(puedeConsumo.value ? [{ icon: 'lucide:utensils', label: 'Consumo interno', value: 'consumo' as const }] : []),
 ]);
 
 let consulta = 0;
@@ -80,10 +91,18 @@ async function actualizarCocina() {
   const id = sesion.idSucursal;
   if (!accesoCocina.value || id === null) return;
   const orden = ++consulta;
-  const datos = await intentar(() => estadoCocina(id));
-  if (orden !== consulta || id !== sesion.idSucursal) return;
-  desactualizada.value = !datos;
-  if (datos) cocina.value = datos;
+  actualizandoCocina.value = true;
+  try {
+    const datos = await intentar(() => estadoCocina(id));
+    if (orden !== consulta || id !== sesion.idSucursal) return;
+    desactualizada.value = !datos;
+    if (datos) {
+      cocina.value = datos;
+      ultimaConsultaCocina.value = Date.now();
+    }
+  } finally {
+    if (orden === consulta) actualizandoCocina.value = false;
+  }
 }
 function iniciarActualizacion() {
   if (reloj !== undefined) return;
@@ -118,7 +137,7 @@ const necesitaConfirmar = computed(() => carrito.value.some(i =>
 ));
 function retomar(lineas: Pendiente[]) {
   if (carrito.value.length || reserva.value.length) {
-    message.warning('Termina el pedido actual o pulsa Nueva venta antes de abrir la reserva.');
+    avisar('Termina el pedido actual o pulsa Nueva venta antes de abrir la reserva.');
     return;
   }
   const datos = lineas[0]!;
@@ -133,6 +152,9 @@ function retomar(lineas: Pendiente[]) {
 
 const productos = ref<api.Producto[]>([]);
 const cargandoCarta = ref(false);
+const categorias = ref<api.Categoria[]>([]);
+const errorCarta = ref(false);
+let versionCarta = 0;
 const TIPOS_VENDIBLES = new Set(['COMBO', 'EXTRA', 'PLATO', 'PRODUCTO']);
 
 async function todosLosProductos(sucursal: number): Promise<api.Producto[]> {
@@ -160,9 +182,16 @@ async function todosLosProductos(sucursal: number): Promise<api.Producto[]> {
 async function cargarCarta() {
   if (sesion.idSucursal === null) return;
   cargandoCarta.value = true;
+  errorCarta.value = false;
+  const version = ++versionCarta;
   const sucursal = sesion.idSucursal;
-  const todos = await intentar(() => todosLosProductos(sucursal));
-  if (sucursal !== sesion.idSucursal) return;
+  const [todos, grupos] = await Promise.all([
+    intentar(() => todosLosProductos(sucursal)),
+    intentar(() => api.listarCategorias(sucursal)),
+  ]);
+  if (sucursal !== sesion.idSucursal || version !== versionCarta) return;
+  errorCarta.value = !todos;
+  categorias.value = grupos ?? [];
   insumos.value = (todos ?? []).filter(p => p.tipo === 'INSUMO' && p.activo && !p.archivado);
   productos.value = (todos ?? []).filter(
     (p) =>
@@ -185,6 +214,86 @@ const canal = ref<ventas.CanalVenta>('SALON');
 const carrito = ref<Item[]>([]);
 const pedido = ref<null | ventas.Pedido>(null);
 const guardandoPedido = ref(false);
+const pedidoActualizado = ref(false);
+const errorPedido = ref('');
+const confirmarNuevaVenta = ref(false);
+const panelPedido = ref<HTMLElement>();
+const altoPanelPedido = ref<string>();
+let observadorPedido: ResizeObserver | undefined;
+let cuadroAjustePedido: number | undefined;
+let midiendoPedido = false;
+
+function ajustarAltoPedido() {
+  if (!pestanaActiva.value || cuadroAjustePedido !== undefined) return;
+  cuadroAjustePedido = window.requestAnimationFrame(() => {
+    cuadroAjustePedido = undefined;
+    const panel = panelPedido.value;
+    if (!panel || (panel.parentElement?.clientWidth ?? 0) < 896) {
+      altoPanelPedido.value = undefined;
+      return;
+    }
+    const alturaVisible = window.visualViewport?.height ?? window.innerHeight;
+    const distanciaSuperior = Math.max(0, panel.getBoundingClientRect().top);
+    altoPanelPedido.value = `${Math.max(0, Math.floor(alturaVisible - distanciaSuperior - 16))}px`;
+  });
+}
+function observarPedido() {
+  observadorPedido?.disconnect();
+  if (panelPedido.value && typeof ResizeObserver !== 'undefined') {
+    observadorPedido = new ResizeObserver(ajustarAltoPedido);
+    observadorPedido.observe(panelPedido.value.closest('.ventas') ?? panelPedido.value);
+  }
+  ajustarAltoPedido();
+}
+function iniciarMedicionPedido() {
+  if (midiendoPedido) return;
+  midiendoPedido = true;
+  window.addEventListener('resize', ajustarAltoPedido);
+  window.addEventListener('scroll', ajustarAltoPedido, { capture: true, passive: true });
+  window.visualViewport?.addEventListener('resize', ajustarAltoPedido);
+  observarPedido();
+}
+function detenerMedicionPedido() {
+  midiendoPedido = false;
+  observadorPedido?.disconnect();
+  window.removeEventListener('resize', ajustarAltoPedido);
+  window.removeEventListener('scroll', ajustarAltoPedido, true);
+  window.visualViewport?.removeEventListener('resize', ajustarAltoPedido);
+  if (cuadroAjustePedido !== undefined) window.cancelAnimationFrame(cuadroAjustePedido);
+  cuadroAjustePedido = undefined;
+}
+watch(panelPedido, observarPedido);
+onMounted(iniciarMedicionPedido);
+onActivated(iniciarMedicionPedido);
+onDeactivated(detenerMedicionPedido);
+onUnmounted(detenerMedicionPedido);
+const mostrarOtrasAcciones = ref(false);
+const mostrarDevolucion = ref(false);
+const operandoPedido = computed(() => guardandoPedido.value || reservando.value || cobrando.value || registrandoConsumo.value);
+const edicionBloqueada = computed(() => operandoPedido.value || modalCobro.value || modalInterno.value);
+const cantidadesCarrito = computed(() => new Map(carrito.value.map((item) => [item.idVariante, item.cantidad])));
+const cantidadArticulos = computed(() => carrito.value.reduce((cantidad, item) => cantidad + item.cantidad, 0));
+const totalVisible = computed(() => pedido.value && pedidoActualizado.value ? pedido.value.importeTotal : total.value);
+let intentoPedido = { clave: '', datos: '' };
+function cambiarCantidad(item: Item, valor: null | number | string) {
+  if (edicionBloqueada.value) return;
+  const cantidad = Number(valor);
+  if (!Number.isSafeInteger(cantidad) || cantidad < 1) return;
+  item.cantidad = cantidad;
+  pedidoActualizado.value = false;
+  errorPedido.value = '';
+}
+function solicitarNuevaVenta() {
+  if (edicionBloqueada.value) return;
+  if (carrito.value.length || reserva.value.length || pedido.value) confirmarNuevaVenta.value = true;
+  else nuevaVenta();
+}
+async function prepararCobro() {
+  if (edicionBloqueada.value || !puedeCobrar.value || !carrito.value.length) return;
+  const sucursal = sesion.idSucursal;
+  const orden = pedido.value && pedidoActualizado.value ? pedido.value : await guardarPedido(false);
+  if (orden && sesion.idSucursal === sucursal && pestanaActiva.value) abrirCobro();
+}
 
 function precioVariante(variante: api.Variante) {
   return canal.value === 'SALON'
@@ -193,9 +302,10 @@ function precioVariante(variante: api.Variante) {
 }
 
 function agregar(producto: api.Producto, variante: api.Variante) {
+  if (edicionBloqueada.value || !puedeCobrar.value || variante.agotado || !variante.activa) return;
   const precio = precioVariante(variante);
   if (precio === null || precio === undefined) {
-    message.warning(
+    avisar(
       `«${producto.nombre} · ${variante.nombre}» no tiene precio para ${canal.value === 'SALON' ? 'salón' : 'delivery'}.`,
     );
     return;
@@ -214,12 +324,15 @@ function agregar(producto: api.Producto, variante: api.Variante) {
       precio,
     });
   }
-  pedido.value = null; // el pedido debe reflejar el carrito antes de cobrar
+  pedidoActualizado.value = false;
+  errorPedido.value = '';
 }
 
 function quitar(item: Item) {
+  if (edicionBloqueada.value) return;
   carrito.value = carrito.value.filter((i) => i !== item);
-  pedido.value = null;
+  pedidoActualizado.value = false;
+  errorPedido.value = '';
 }
 
 const reservando = ref(false);
@@ -239,6 +352,7 @@ const piezasCarrito = computed(() => {
 });
 async function reservarCarrito() {
   const id = sesion.idSucursal;
+  if (!sesion.tiene('cocina.despachar') || guardandoPedido.value || cobrando.value) return;
   if (!piezasCarrito.value.length || reservando.value || id === null || pedido.value || reserva.value.length) return;
   const body = {
     canal:canal.value, nombre:nombreReferencia.value.trim(),
@@ -253,36 +367,36 @@ async function reservarCarrito() {
   intentoReserva.datos = '';
   nuevaVenta();
   seccion.value = 'pendientes';
-  message.success(`Reserva #${resultado.idDespacho} sin cobro`);
+  notificarVenta(`Reserva #${resultado.idDespacho} sin cobro`);
 }
 const total = computed(() =>
   carrito.value.reduce((suma, i) => suma + i.cantidad * i.precio, 0),
 );
 
-async function guardarPedido() {
-  if (carrito.value.length === 0 || sesion.idSucursal === null) return;
+async function guardarPedido(mostrarAviso = true) {
+  if (!carrito.value.length || sesion.idSucursal === null || operandoPedido.value || !puedeCobrar.value) return;
   const sucursal = sesion.idSucursal;
+  const idPedido = pedido.value?.idPedido;
+  const lineas = carrito.value.map((i) => ({ cantidad: i.cantidad, idProducto: i.idProducto, idVarianteProducto: i.idVariante }));
+  const datos = JSON.stringify([sucursal, idPedido, canal.value, lineas]);
+  if (intentoPedido.datos !== datos) intentoPedido = { clave: nuevaClaveIdempotencia(), datos };
   guardandoPedido.value = true;
-  const lineas = carrito.value.map((i) => ({
-    cantidad: i.cantidad,
-    idProducto: i.idProducto,
-    idVarianteProducto: i.idVariante,
-  }));
-  const res = await intentar(() =>
-    pedido.value
-      ? ventas.editarPedido(
-          requerir(sesion.idSucursal),
-          pedido.value.idPedido,
-          lineas,
-        )
-      : ventas.crearPedido(requerir(sesion.idSucursal), canal.value, lineas),
-  );
-  guardandoPedido.value = false;
-  if (sucursal !== sesion.idSucursal) return;
-  if (res) {
+  errorPedido.value = '';
+  try {
+    const res = await intentar(() => idPedido
+      ? ventas.editarPedido(sucursal, idPedido, lineas, intentoPedido.clave)
+      : ventas.crearPedido(sucursal, canal.value, lineas, intentoPedido.clave));
+    if (sucursal !== sesion.idSucursal) return;
+    if (!res) {
+      errorPedido.value = 'No se pudo confirmar el pedido. Conservamos los artículos; puedes reintentar.';
+      return;
+    }
     pedido.value = res;
-    message.success(`Pedido #${res.idPedido} guardado`);
-  }
+    pedidoActualizado.value = true;
+    intentoPedido = { clave: '', datos: '' };
+    if (mostrarAviso) notificarVenta(`Pedido #${res.idPedido} guardado`);
+    return res;
+  } finally { guardandoPedido.value = false; }
 }
 
 function nuevaVenta() {
@@ -292,6 +406,13 @@ function nuevaVenta() {
   tamanoConfirmado.value = false;
   carrito.value = [];
   pedido.value = null;
+  pedidoActualizado.value = false;
+  errorPedido.value = '';
+  intentoPedido = { clave: '', datos: '' };
+  mostrarOtrasAcciones.value = false;
+  cobroSinConfirmar.value = false;
+  correccion.value = null;
+  intento = { clave: '', datos: '' };
 }
 
 /* ---------- Cobro ---------- */
@@ -308,13 +429,34 @@ const metodosDisponibles = computed<('MIXTO' | ventas.MetodoPago)[]>(() =>
 const recibido = ref<null | number>(null);
 const parteQr = ref<null | number>(null);
 const confirmado = ref(false);
+const cobroSinConfirmar = ref(false);
+const cobroInicial = ref('');
+const estadoCobro = computed(() => JSON.stringify([metodo.value, recibido.value, parteQr.value, confirmado.value, motivo.value, tamanoConfirmado.value]));
+const consumoInicial = ref('');
+function abrirConsumoCarrito() {
+  consumoInicial.value = JSON.stringify(interno);
+  modalInterno.value = true;
+}
+const ayudaCobro = computed(() => {
+  if (correccion.value && !motivo.value.trim()) return 'Indica el motivo de la corrección.';
+  if (metodo.value === 'MIXTO' && !(Number(parteQr.value) > 0 && Number(parteQr.value) < importe.value)) return 'Indica la parte que se pagó por QR.';
+  if (metodo.value !== 'QR' && recibido.value === null) return 'Introduce cuánto efectivo recibiste o pulsa Exacto.';
+  if (metodo.value !== 'QR' && calculo.value.cambio < 0) return 'El efectivo recibido todavía no cubre el importe.';
+  if (metodo.value !== 'EFECTIVO' && !confirmado.value) return 'Confirma que verificaste el ingreso por QR.';
+  if (!correccion.value && necesitaConfirmar.value && !tamanoConfirmado.value) return 'Confirma con cocina los tamaños pendientes.';
+  return 'Revisa los importes antes de confirmar.';
+});
 const importe = computed(() => Number(correccion.value?.importeTotal ?? pedido.value?.importeTotal ?? 0));
 const calculo = computed(() => calcularCobro(importe.value, metodo.value, parteQr.value, recibido.value));
-const listo = computed(() => calculo.value.valido &&
+const listo = computed(() => calculo.value.valido && (correccion.value ? sesion.tiene('ventas.corregir_pago') : puedeCobrar.value) &&
+  (!!correccion.value || !necesitaConfirmar.value || tamanoConfirmado.value) &&
   (metodo.value === 'EFECTIVO' || confirmado.value) &&
   (!correccion.value || (motivo.value.trim() && !mismoMetodo(metodo.value))));
 const turno = ref<ventas.VentaTurno[]>([]);
 const filtroOrden = ref('');
+const cargandoTurno = ref(false);
+const errorTurno = ref(false);
+let versionTurno = 0;
 const ventasVisibles = computed(() => turno.value.filter(
   (venta) => String(venta.numeroOrden).includes(filtroOrden.value.trim()),
 ));
@@ -326,7 +468,13 @@ function mismoMetodo(tipo: string) {
 }
 
 function abrirCobro(venta: null | ventas.Venta = null) {
-  if (!venta && !pedido.value) return;
+  if (operandoPedido.value) return;
+  if (venta ? !sesion.tiene('ventas.corregir_pago') : !puedeCobrar.value) return;
+  if (!venta && cobroSinConfirmar.value && pedido.value) {
+    modalCobro.value = true;
+    return;
+  }
+  if (operandoPedido.value || (!venta && (!pedido.value || !pedidoActualizado.value))) return;
   tamanoConfirmado.value = false;
   correccion.value = venta;
   metodo.value = mismoMetodo('EFECTIVO') ? 'QR' : 'EFECTIVO';
@@ -334,7 +482,9 @@ function abrirCobro(venta: null | ventas.Venta = null) {
   recibido.value = null;
   parteQr.value = null;
   confirmado.value = false;
+  cobroSinConfirmar.value = false;
   modalCobro.value = true;
+  void nextTick(() => { cobroInicial.value = estadoCobro.value; });
 }
 
 watch([metodo, parteQr], () => {
@@ -345,8 +495,12 @@ watch([metodo, parteQr], () => {
 async function cargarTurno() {
   const sucursal = sesion.idSucursal;
   if (sucursal === null || !sesion.tiene('ventas.consultar')) return;
+  const version = ++versionTurno;
+  cargandoTurno.value = true;
   const datos = await intentar(() => ventas.ventasTurno(sucursal));
-  if (sucursal !== sesion.idSucursal) return;
+  if (sucursal !== sesion.idSucursal || version !== versionTurno) return;
+  cargandoTurno.value = false;
+  errorTurno.value = !datos;
   turno.value = datos ?? [];
   if (ventaConsultada.value && !modalCobro.value) {
     await buscarVenta(ventaConsultada.value.idVenta);
@@ -359,6 +513,14 @@ async function verFicha(id: number) {
   if (sucursal === sesion.idSucursal && texto) ficha.value = texto;
 }
 
+function enfocarCarta() {
+  document.getElementById('carta-venta')?.scrollIntoView({ block: 'start' });
+  document.querySelector<HTMLInputElement>('[aria-label="Buscar en la carta"]')?.focus({ preventScroll: true });
+}
+function revisarCobroPendiente() {
+  modalCobro.value = false;
+  seccion.value = 'consulta';
+}
 function verPedido() {
   document.querySelector('#pedido-actual')?.scrollIntoView({ block: 'start' });
 }
@@ -395,19 +557,20 @@ async function cobrar() {
       : ventas.cobrarPedido(sucursal, requerir(orden).idPedido, pagos, dinero, intento.clave, despacho));
     if (sucursal !== sesion.idSucursal) return;
     if (!res) {
-      message.info('Sin confirmación. Revisa las ventas del turno antes de cambiar los datos del intento.');
+      cobroSinConfirmar.value = true;
       return;
     }
+    cobroSinConfirmar.value = false;
     modalCobro.value = false;
     if (venta) {
       ventaConsultada.value = res;
       if (ventaCobrada.value?.idVenta === res.idVenta) ventaCobrada.value = res;
-      message.success('Pago corregido y caja actualizada');
+      confirmacionPendiente = 'Pago corregido y caja actualizada';
     } else {
       ventaCobrada.value = res;
       nuevaVenta();
       void actualizarCocina();
-      message.success(`Orden #${res.numeroOrden} cobrada`);
+      confirmacionPendiente = `Orden #${res.numeroOrden} cobrada`;
     }
   } finally {
     cobrando.value = false;
@@ -418,6 +581,7 @@ async function cobrar() {
 
 const idVentaBuscada = ref<number | undefined>(undefined);
 const ventaConsultada = ref<null | ventas.Venta>(null);
+const buscandoVenta = ref(false);
 const devolucion = reactive({
   motivo: '',
   cantidades: {} as Record<number, null | number>,
@@ -430,10 +594,13 @@ async function buscarVenta(id = idVentaBuscada.value) {
   if (!id || sucursal === null) return;
   idVentaBuscada.value = id;
   ventaConsultada.value = null;
+  buscandoVenta.value = true;
   const venta = await intentar(() => ventas.obtenerVenta(sucursal, id));
   if (sucursal !== sesion.idSucursal || id !== idVentaBuscada.value) return;
+  buscandoVenta.value = false;
   ventaConsultada.value = venta ?? null;
   devolucion.cantidades = {};
+  mostrarDevolucion.value = false;
 }
 
 watch(seccion, (actual) => {
@@ -455,15 +622,30 @@ watch(() => sesion.idSucursal, () => {
   turno.value = [];
   ficha.value = '';
   productos.value = [];
+  categorias.value = [];
+  confirmarNuevaVenta.value = false;
+  confirmacionPendiente = '';
   cocina.value = undefined;
+  consulta += 1;
+  ultimaConsultaCocina.value = null;
+  actualizandoCocina.value = false;
+  desactualizada.value = false;
   insumos.value = [];
+  buscandoVenta.value = false;
+  errorTurno.value = false;
+  cargandoTurno.value = false;
   void actualizarCocina();
   void cargarCarta();
   if (seccion.value === 'consulta') void cargarTurno();
 });
 
+watch(pestanaActiva, (activa) => {
+  if (activa && !modalCobro.value && !modalInterno.value) alCerrarDialogo();
+});
+
 async function devolver() {
-  if (!ventaConsultada.value || sesion.idSucursal === null) return;
+  if (!ventaConsultada.value || sesion.idSucursal === null || devolviendo.value || !puedeDevolver.value) return;
+  const sucursal = sesion.idSucursal;
   const lineas = ventaConsultada.value.lineas
     .map((l) => ({
       cantidad: Number(devolucion.cantidades[l.idVarianteProducto] ?? 0),
@@ -473,11 +655,11 @@ async function devolver() {
     }))
     .filter((l) => l.cantidad > 0);
   if (lineas.length === 0) {
-    message.warning('Indique la cantidad a devolver de al menos una línea.');
+    avisar('Indique la cantidad a devolver de al menos una línea.');
     return;
   }
   if (!devolucion.motivo.trim()) {
-    message.warning('Indique el motivo de la devolución.');
+    avisar('Indique el motivo de la devolución.');
     return;
   }
   devolviendo.value = true;
@@ -492,8 +674,8 @@ async function devolver() {
     ),
   );
   devolviendo.value = false;
-  if (res) {
-    message.success(
+  if (res && sucursal === sesion.idSucursal) {
+    notificarVenta(
       `Devolución #${res.idDevolucion} registrada por ${formatearMonto(res.importeTotal)}`,
     );
     devolucion.motivo = '';
@@ -501,14 +683,14 @@ async function devolver() {
   }
 }
 
-const columnasLineas: TableColumnsType<ventas.Linea> = [
+const columnasLineas = computed<TableColumnsType<ventas.Linea>>(() => [
   { dataIndex: 'producto', key: 'producto', title: 'Producto' },
   { dataIndex: 'variante', key: 'variante', title: 'Variante' },
   { dataIndex: 'cantidad', key: 'cantidad', title: 'Cantidad', width: 100 },
   { key: 'precio', title: 'Precio', width: 120 },
   { key: 'importe', title: 'Importe', width: 120 },
-  { key: 'devolver', title: 'Devolver', width: 140 },
-];
+  ...(puedeDevolver.value && mostrarDevolucion.value ? [{ key: 'devolver', title: 'Devolver', width: 140 }] : []),
+]);
 
 /* ---------- Consumo interno ---------- */
 
@@ -517,9 +699,9 @@ const interno = reactive({beneficiario:'Dueño',motivo:'',tipo:'DUENO' as ventas
 let intentoInterno = { clave: '', datos: '' };
 async function consumirCarrito() {
   const id = sesion.idSucursal;
-  if (!carrito.value.length || registrandoConsumo.value || id === null || reserva.value.length || pedido.value) return;
+  if (!puedeConsumo.value || !carrito.value.length || registrandoConsumo.value || id === null || reserva.value.length || pedido.value) return;
   if (!interno.beneficiario.trim() || !interno.motivo.trim()) {
-    message.warning('Indica el beneficiario y el motivo.');
+    avisar('Indica el beneficiario y el motivo.');
     return;
   }
   const lineas = carrito.value.map(i => ({
@@ -536,7 +718,7 @@ async function consumirCarrito() {
   nuevaVenta();
   interno.motivo = '';
   void actualizarCocina();
-  message.success('Consumo registrado sin ingreso de dinero');
+  confirmacionPendiente = 'Consumo registrado sin ingreso de dinero';
 }
 
 const consumo = reactive({
@@ -564,16 +746,18 @@ const variantesConsumo = computed(() => {
 
 async function registrarConsumo() {
   if (
+    !puedeConsumo.value ||
     !consumo.idProducto ||
     (consumo.tipo !== 'INSUMO' && !consumo.idVariante) ||
     !consumo.motivo.trim() ||
     sesion.idSucursal === null
   ) {
-    message.warning('Complete producto, variante y motivo.');
+    avisar('Complete producto, variante y motivo.');
     return;
   }
   if (registrandoConsumo.value) return;
-  const datos = JSON.stringify([sesion.idSucursal, consumo]);
+  const sucursalConsumo = sesion.idSucursal;
+  const datos = JSON.stringify([sucursalConsumo, consumo]);
   if (intentoConsumo.datos !== datos) intentoConsumo = {clave:nuevaClaveIdempotencia(),datos};
   registrandoConsumo.value = true;
   const res = await intentar(() =>
@@ -587,10 +771,10 @@ async function registrarConsumo() {
     }, intentoConsumo.clave),
   );
   registrandoConsumo.value = false;
-  if (res) {
+  if (res && sucursalConsumo === sesion.idSucursal) {
     intentoConsumo.datos = '';
     void actualizarCocina();
-    message.success('Consumo interno registrado');
+    notificarVenta('Consumo interno registrado');
     consumo.motivo = '';
     consumo.beneficiario = consumo.tipo === 'DUENO' ? 'Dueño' : '';
   }
@@ -602,432 +786,248 @@ onMounted(() => {
 });
 </script>
 
-<template>
-  <Space class="ventas" direction="vertical" :size="16" style="width: 100%">
-    <div class="overflow-x-auto">
-      <Segmented v-model:value="seccion" :options="SECCIONES" class="w-max" />
-      <Teleport to="body">
-        <pre v-if="pestanaActiva && ficha" id="ficha-cliente">{{ ficha }}</pre>
-      </Teleport>
-    </div>
 
-    <Alert v-if="desactualizada && accesoCocina" type="warning" message="No se pudo actualizar cocina. Verifica la disponibilidad antes de prometer un pedido." />
-    <Alert
-      v-if="reserva.length && seccion === 'pos'" type="info" show-icon
-      :message="`Reserva #${reserva[0]?.id_despacho} · ${nombreReferencia || 'Sin nombre'}`"
-      :description="`Elige en la carta las variantes que corresponden a ${ reserva.map(p => `${p.cantidad } × ${ p.nombre } ${ p.tamano}`).join(', ')}`"
-/>
+<template>
+  <div class="ventas space-y-4">
+    <div class="navegacion-ventas" role="group" aria-label="Secciones de ventas">
+      <Button
+        v-for="opcion in SECCIONES"
+        :key="opcion.value"
+        class="boton-seccion"
+        :class="{ 'seccion-activa': seccion === opcion.value }"
+        :aria-pressed="seccion === opcion.value"
+        :disabled="operandoPedido"
+        @click="seccion = opcion.value"
+      >
+        <template #icon><IconifyIcon :icon="opcion.icon" class="size-5 shrink-0" aria-hidden="true" /></template>
+        <span>{{ opcion.label }}</span>
+        <span v-if="opcion.value === 'pendientes'" class="contador-pendientes">{{ cuenta }}</span>
+      </Button>
+    </div>
+    <Teleport to="body"><pre v-if="pestanaActiva && ficha" id="ficha-cliente">{{ ficha }}</pre></Teleport>
+    <Alert v-if="desactualizada && accesoCocina" type="warning" show-icon message="La disponibilidad de cocina no está actualizada." description="Consulta a cocina antes de confirmar piezas disponibles.">
+      <template #action><Button size="small" :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">Actualizar</Button></template>
+    </Alert>
+    <Alert v-if="reserva.length && seccion === 'pos'" type="info" show-icon :message="`Cobrar reserva #${reserva[0]?.id_despacho} · ${nombreReferencia || 'Sin nombre'}`" :description="`Selecciona las variantes de ${reserva.map(p => `${p.cantidad} × ${p.nombre} ${p.tamano}`).join(', ')}. Las piezas ya están apartadas.`" />
     <template v-if="seccion === 'cocina' || seccion === 'pendientes'">
-      <CocinaViva
-v-if="cocina && accesoCocina" :key="sesion.idSucursal ?? 0" :datos="cocina" :insumos="insumos" :productos="productos"
-        :pendientes="seccion === 'pendientes'" @actualizar="actualizarCocina" @cobrar="retomar" @imprimir="texto => ficha = texto"
-/>
-      <Button v-else @click="actualizarCocina">Actualizar cocina</Button>
+      <CocinaViva v-if="cocina && accesoCocina" :key="sesion.idSucursal ?? 0" :datos="cocina" :insumos="insumos" :productos="productos" :pendientes="seccion === 'pendientes'" :actualizando="actualizandoCocina" :ultima-consulta="ultimaConsultaCocina" :desactualizada="desactualizada" @actualizar="actualizarCocina" @cobrar="retomar" @imprimir="texto => ficha = texto" />
+      <Card v-else><div class="estado-vacio"><IconifyIcon icon="lucide:chef-hat" class="size-10 text-muted-foreground" aria-hidden="true" /><p>Consulta el estado de cocina para continuar.</p><Button :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">Cargar cocina</Button></div></Card>
     </template>
-    <!-- Nueva venta -->
+
     <div v-else-if="seccion === 'pos'" class="venta-pos">
-      <div class="min-w-0">
-        <button v-if="carrito.length" type="button" class="acceso-pedido" @click="verPedido">
-          Ver pedido · {{ formatearMonto(pedido?.importeTotal ?? total) }}
-        </button>
-        <Card title="Carta" :loading="cargandoCarta">
-          <template #extra><Button @click="cargarCarta">Actualizar carta</Button></template>
-          <Space direction="vertical" :size="12" style="width: 100%">
-            <RadioGroup v-model:value="canal" :disabled="carrito.length > 0 || !!reserva.length" button-style="solid">
-              <Radio value="SALON">Salón</Radio>
-              <Radio value="DELIVERY">Delivery</Radio>
-            </RadioGroup>
-            <div v-for="producto in productos" :key="producto.idProducto">
-              <div class="mb-1 font-medium">{{ producto.nombre }}</div>
-              <div v-for="grupo in agruparVariantes(producto.variantes)" :key="grupo.tamano" class="mb-3">
-                <div v-if="grupo.tamano" class="mb-2 font-semibold">{{ grupo.tamano }}</div>
-                <div class="opciones">
-                  <Button
-                    v-for="{ etiqueta, variante } in grupo.opciones" :key="variante.idVarianteProducto"
-                    :disabled="variante.agotado || precioVariante(variante) == null || guardandoPedido || reservando || !puedeCobrar || (!reserva.length && saldos.get(variante.idVarianteProducto) === 'Sin piezas libres')"
-                    @click="agregar(producto, variante)"
-                  >
-                    <strong>{{ etiqueta }}</strong>
-                    <span>{{ variante.agotado ? 'Agotada' : precioVariante(variante) == null ? 'Sin precio' : formatearMonto(precioVariante(variante)) }}</span>
-                    <small class="block">{{ saldos.get(variante.idVarianteProducto) }}</small>
-                  </Button>
-                </div>
+      <CartaVenta id="carta-venta" v-model:canal="canal" :key="sesion.idSucursal ?? 0" :productos="productos" :categorias="categorias" :cantidades="cantidadesCarrito" :cargando="cargandoCarta" :error="errorCarta" :deshabilitado="edicionBloqueada" :puede-agregar="puedeCobrar" :saldos="saldos" :reserva="!!reserva.length" :tiene-pedido="!!carrito.length || !!pedido || !!reserva.length" @agregar="agregar" @actualizar="cargarCarta" />
+      <aside id="pedido-actual" ref="panelPedido" class="panel-pedido" :style="{ '--alto-pedido': altoPanelPedido }" aria-label="Pedido actual">
+        <Card class="tarjeta-pedido">
+          <template #title><div class="flex items-center gap-2"><IconifyIcon icon="lucide:shopping-bag" class="size-5 text-primary" aria-hidden="true" /><span>Pedido actual</span><Tag v-if="cantidadArticulos" color="blue">{{ cantidadArticulos }}</Tag></div></template>
+          <template #extra><Button size="small" :disabled="edicionBloqueada || (!carrito.length && !reserva.length)" title="Empezar una nueva venta" @click="solicitarNuevaVenta">Nueva venta</Button></template>
+          <div class="contenido-pedido">
+            <header class="datos-pedido">
+              <div class="flex items-end gap-3">
+                <label class="grid min-w-0 flex-1 gap-1 text-xs"><span class="font-medium">Nombre o mesa <span class="font-normal text-muted-foreground">· opcional</span></span><Input v-model:value="nombreReferencia" :disabled="edicionBloqueada" :maxlength="60" allow-clear placeholder="Ej.: Mesa 3 o María" /></label>
+                <Checkbox v-if="canal === 'SALON'" v-model:checked="paraLlevar" :disabled="edicionBloqueada || !!reserva.length" class="!mb-1 whitespace-nowrap">Para llevar</Checkbox>
+                <Tag v-else color="blue" class="!mb-1 !mr-0">Delivery</Tag>
+              </div>
+              <p v-if="pedido" class="mt-2 text-xs text-muted-foreground">Pedido #{{ pedido.idPedido }} · {{ pedidoActualizado ? 'Guardado' : 'Con cambios por guardar' }}</p>
+            </header>
+            <div class="zona-articulos-pedido" role="region" aria-label="Artículos del pedido" tabindex="0">
+              <Alert v-if="errorPedido" type="error" show-icon :message="errorPedido" class="mb-2" />
+              <div v-if="!carrito.length" class="pedido-vacio"><IconifyIcon icon="lucide:shopping-bag" class="size-8 text-primary/50" aria-hidden="true" /><strong>Empieza por la carta</strong><p>Agrega los productos del cliente.</p><Button @click="enfocarCarta">Elegir productos</Button></div>
+              <div v-else class="lineas-pedido">
+                <article v-for="item in carrito" :key="item.idVariante" class="linea-pedido">
+                  <div class="flex items-center justify-between gap-2"><span class="min-w-0 break-words text-sm font-semibold">{{ item.nombre }}</span><button type="button" class="quitar-linea" :disabled="edicionBloqueada" :aria-label="`Quitar ${item.nombre}`" @click="quitar(item)"><IconifyIcon icon="lucide:trash-2" class="size-4" aria-hidden="true" /></button></div>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="control-cantidad"><button type="button" :disabled="edicionBloqueada || item.cantidad <= 1" :aria-label="`Restar una unidad de ${item.nombre}`" @click="cambiarCantidad(item, item.cantidad - 1)"><IconifyIcon icon="lucide:minus" class="size-4" aria-hidden="true" /></button><InputNumber :value="item.cantidad" :controls="false" :min="1" :precision="0" :disabled="edicionBloqueada" :aria-label="`Cantidad de ${item.nombre}`" style="width: 48px" @change="valor => cambiarCantidad(item, valor)" /><button type="button" :disabled="edicionBloqueada" :aria-label="`Agregar una unidad de ${item.nombre}`" @click="cambiarCantidad(item, item.cantidad + 1)"><IconifyIcon icon="lucide:plus" class="size-4" aria-hidden="true" /></button></div>
+                    <div class="text-right"><strong class="block text-sm">{{ formatearMonto(item.cantidad * item.precio) }}</strong><span class="text-xs text-muted-foreground">{{ formatearMonto(item.precio) }} c/u</span></div>
+                  </div>
+                </article>
               </div>
             </div>
-            <span
-              v-if="!productos.length && !cargandoCarta"
-              class="text-gray-400"
-            >
-              No hay productos vendibles disponibles.
-            </span>
-          </Space>
+            <footer class="pie-pedido">
+              <div class="total-pedido"><div><span class="text-sm text-muted-foreground" :title="pedidoActualizado ? 'Total confirmado del pedido' : 'El importe definitivo se confirma al preparar el cobro'">{{ pedidoActualizado ? 'Total del pedido' : 'Total estimado' }}</span><p class="text-xs text-muted-foreground">{{ cantidadArticulos }} {{ cantidadArticulos === 1 ? 'artículo' : 'artículos' }}</p></div><strong>{{ formatearMonto(totalVisible) }}</strong></div>
+              <Button v-if="puedeCobrar" type="primary" size="large" block class="boton-cobrar" :loading="guardandoPedido" :disabled="!carrito.length || edicionBloqueada" @click="prepararCobro"><template #icon><IconifyIcon icon="lucide:banknote" /></template>{{ guardandoPedido ? 'Preparando cobro…' : `Cobrar · ${formatearMonto(totalVisible)}` }}</Button>
+              <Popover v-if="carrito.length" v-model:open="mostrarOtrasAcciones" trigger="click" placement="topRight">
+                <template #content><div id="otras-acciones-pedido" class="acciones-secundarias">
+                  <Button v-if="puedeCobrar" block :disabled="edicionBloqueada" @click="mostrarOtrasAcciones = false; guardarPedido()">{{ pedido ? 'Actualizar pedido guardado' : 'Guardar pedido sin cobrar' }}</Button>
+                  <Button v-if="sesion.tiene('cocina.despachar') && piezasCarrito.length && !pedido && !reserva.length" block :loading="reservando" :disabled="edicionBloqueada" @click="mostrarOtrasAcciones = false; reservarCarrito()">Reservar piezas sin cobrar</Button>
+                  <Button v-if="puedeConsumo && !reserva.length && !pedido" block :disabled="edicionBloqueada" @click="mostrarOtrasAcciones = false; abrirConsumoCarrito()">Registrar consumo sin cobro</Button>
+                </div></template>
+                <button type="button" class="otras-acciones" :aria-expanded="mostrarOtrasAcciones" aria-controls="otras-acciones-pedido"><IconifyIcon icon="lucide:ellipsis" class="size-4" aria-hidden="true" />Otras acciones<IconifyIcon :icon="mostrarOtrasAcciones ? 'lucide:chevron-down' : 'lucide:chevron-up'" class="ml-auto size-4" aria-hidden="true" /></button>
+              </Popover>
+            </footer>
+          </div>
         </Card>
-      </div>
-
-      <div class="min-w-0">
-        <Card id="pedido-actual" title="Pedido">
-          <Space direction="vertical" :size="12" style="width: 100%">
-            <Input v-model:value="nombreReferencia" :maxlength="60" allow-clear placeholder="Nombre, apellido o mesa (opcional)" />
-            <Checkbox v-if="canal === 'SALON'" v-model:checked="paraLlevar" :disabled="!!reserva.length">Para llevar</Checkbox>
-            <Alert
-              v-if="pedido"
-              type="success"
-              show-icon
-              :message="`Pedido #${pedido.idPedido} · ${pedido.estado}`"
-            />
-            <span v-if="!carrito.length" class="text-gray-400">Agregue productos desde la carta.</span>
-            <div
-              v-for="item in carrito"
-              :key="item.idVariante"
-              class="flex items-center justify-between gap-2"
-            >
-              <span class="flex-1">{{ item.nombre }}</span>
-              <InputNumber
-                v-model:value="item.cantidad" :disabled="guardandoPedido || reservando"
-                :min="1"
-                :precision="0"
-                style="width: 80px"
-                @change="pedido = null"
-              />
-              <span class="w-24 text-right">{{
-                formatearMonto(item.cantidad * item.precio)
-              }}</span>
-              <Button size="small" danger :disabled="guardandoPedido || reservando" @click="quitar(item)">✕</Button>
-            </div>
-            <div
-              class="flex justify-between border-t pt-2 text-lg font-semibold"
-            >
-              <span>Total</span>
-              <span>{{
-                formatearMonto(pedido ? pedido.importeTotal : total)
-              }}</span>
-            </div>
-            <Space wrap>
-              <Button
-                v-if="puedeCobrar"
-                :disabled="!carrito.length || reservando"
-                :loading="guardandoPedido"
-                @click="guardarPedido"
-              >
-                {{ pedido ? 'Actualizar pedido' : 'Guardar pedido' }}
-              </Button>
-              <Button
-                v-if="puedeCobrar"
-                type="primary"
-                :disabled="!pedido"
-                @click="abrirCobro()"
-                >
-Cobrar
-</Button>
-              <Button v-if="sesion.tiene('cocina.despachar') && piezasCarrito.length && !pedido && !reserva.length" :disabled="guardandoPedido" :loading="reservando" @click="reservarCarrito">Reservar piezas sin cobrar</Button>
-              <Button v-if="puedeConsumo && carrito.length && !reserva.length && !pedido" :disabled="guardandoPedido || reservando" @click="modalInterno = true">Consumo sin cobro</Button>
-              <Button :disabled="guardandoPedido || reservando" @click="nuevaVenta">Nueva venta</Button>
-            </Space>
-            <Alert
-              v-if="ventaCobrada"
-              type="info"
-              show-icon
-              :description="ventaCobrada.cambio == null ? 'Pago QR' : `Cambio a entregar · ${ formatearMonto(ventaCobrada.cambio)}`"
-              :message="`Última venta: #${ventaCobrada.numeroOrden} · ${formatearMonto(ventaCobrada.importeTotal)}`"
-            />
-            <Button v-if="ventaCobrada" block size="large" @click="verFicha(ventaCobrada.idVenta)">Ficha del cliente e impresión</Button>
-          </Space>
-        </Card>
-      </div>
+        <div v-if="ventaCobrada" class="ultima-venta">
+          <div class="min-w-0 flex-1"><div class="flex items-center gap-2 text-sm font-semibold"><IconifyIcon icon="lucide:circle-check-big" class="size-4 shrink-0" aria-hidden="true" />Orden #{{ ventaCobrada.numeroOrden }} cobrada</div><p class="mt-1 text-xs">{{ formatearMonto(ventaCobrada.importeTotal) }} · {{ ventaCobrada.cambio == null ? 'Pago QR' : `Cambio: ${formatearMonto(ventaCobrada.cambio)}` }}</p></div>
+          <Button size="small" aria-label="Ver ficha e imprimir la última venta" @click="verFicha(ventaCobrada.idVenta)"><template #icon><IconifyIcon icon="lucide:printer" /></template>Ficha</Button>
+        </div>
+      </aside>
+      <button v-if="carrito.length" type="button" class="acceso-pedido" @click="verPedido"><span class="flex items-center gap-2"><IconifyIcon icon="lucide:shopping-bag" class="size-5" aria-hidden="true" />Ver pedido · {{ cantidadArticulos }}</span><strong>{{ formatearMonto(totalVisible) }}</strong><IconifyIcon icon="lucide:arrow-right" class="size-5" aria-hidden="true" /></button>
     </div>
 
-    <!-- Consulta y devolución -->
-    <Card v-else-if="seccion === 'consulta'" title="Ventas del turno">
-      <template #extra><Button @click="cargarTurno">Actualizar</Button></template>
-      <Input v-model:value="filtroOrden" allow-clear placeholder="Filtrar por número de orden" class="mb-3" />
-      <div class="mb-4 flex max-h-56 flex-wrap gap-2 overflow-auto pb-2">
-        <Button v-for="v in ventasVisibles" :key="v.idVenta" style="height:auto;padding:12px" :type="ventaConsultada?.idVenta === v.idVenta ? 'primary' : 'default'" @click="buscarVenta(v.idVenta)">
-          <strong>Orden #{{ v.numeroOrden }} · {{ formatearMonto(v.importeTotal) }}</strong>
-          <div>{{ formatearFechaHora(v.fechaCobro) }}</div>
-        </Button>
-      </div>
-      <Space wrap>
-        <InputNumber
-          v-model:value="idVentaBuscada"
-          :min="1"
-          :precision="0"
-          placeholder="ID de venta"
-          style="width: 200px"
-        />
-        <Button type="primary" @click="buscarVenta()">Buscar</Button>
-      </Space>
-
-      <template v-if="ventaConsultada">
-        <div class="mt-4 mb-2">
-          {{ ventaConsultada.nombreReferencia || 'Sin nombre' }} · {{ ventaConsultada.paraLlevar ? 'Para llevar' : ventaConsultada.canal }} · Venta <strong>#{{ ventaConsultada.idVenta }}</strong> · Orden
-          {{ ventaConsultada.numeroOrden }} ·
-          {{ formatearFechaHora(ventaConsultada.fechaCobro) }} · Total
-          <strong>{{ formatearMonto(ventaConsultada.importeTotal) }}</strong>
+    <div v-else-if="seccion === 'consulta'" class="historial-ventas">
+      <Card title="Ventas del turno">
+        <template #extra><Button :loading="cargandoTurno" aria-label="Actualizar ventas del turno" @click="cargarTurno"><template #icon><IconifyIcon icon="lucide:refresh-cw" /></template></Button></template>
+        <div class="space-y-4">
+          <Input v-model:value="filtroOrden" allow-clear placeholder="Buscar número de orden…" aria-label="Buscar venta del turno"><template #prefix><IconifyIcon icon="lucide:search" class="text-muted-foreground" /></template></Input>
+          <p class="text-xs text-muted-foreground">{{ ventasVisibles.length }} ventas del turno</p>
+          <div v-if="cargandoTurno" class="estado-vacio" role="status">Cargando ventas…</div>
+          <Alert v-else-if="errorTurno" type="error" message="No se pudieron cargar las ventas." />
+          <div v-else-if="!ventasVisibles.length" class="estado-vacio"><p>{{ filtroOrden ? 'No hay órdenes que coincidan.' : 'Aún no hay ventas en este turno.' }}</p><Button v-if="filtroOrden" @click="filtroOrden = ''">Limpiar búsqueda</Button></div>
+          <div v-else class="lista-ventas"><button v-for="v in ventasVisibles" :key="v.idVenta" type="button" class="venta-turno" :class="{ seleccionada: ventaConsultada?.idVenta === v.idVenta }" :aria-current="ventaConsultada?.idVenta === v.idVenta ? 'true' : undefined" @click="buscarVenta(v.idVenta)"><span><strong class="block">Orden #{{ v.numeroOrden }}</strong><span class="text-xs text-muted-foreground">{{ formatearFechaHora(v.fechaCobro) }}</span></span><strong class="text-primary">{{ formatearMonto(v.importeTotal) }}</strong><IconifyIcon icon="lucide:chevron-right" class="size-4 text-primary" aria-hidden="true" /></button></div>
+          <details class="ayuda-ventas"><summary>Buscar una venta por su identificador</summary><div class="mt-3 flex flex-wrap gap-2"><InputNumber v-model:value="idVentaBuscada" :min="1" :precision="0" aria-label="Identificador de venta" placeholder="ID de venta" style="width: 160px" /><Button @click="buscarVenta()">Buscar venta</Button></div></details>
         </div>
-        <Space wrap class="mb-4">
-          <Tag v-for="p in ventaConsultada.pagos" :key="p.metodo">{{ p.metodo }} · {{ formatearMonto(p.monto) }}</Tag>
-          <Button @click="verFicha(ventaConsultada.idVenta)">Ficha del cliente</Button>
-          <Button v-if="ventaConsultada.cajaAbierta && sesion.tiene('ventas.corregir_pago')" type="primary" @click="abrirCobro(ventaConsultada)">Corregir pago</Button>
-          <Tag v-if="!ventaConsultada.cajaAbierta">Caja cerrada</Tag>
-        </Space>
-        <Table
-          :columns="columnasLineas"
-          :data-source="ventaConsultada.lineas"
-          :pagination="false"
-          row-key="idVarianteProducto"
-          size="small"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'precio'">
-{{
-              formatearMonto(record.precioUnitario)
-            }}
-</template>
-            <template v-else-if="column.key === 'importe'">
-{{
-              formatearMonto(record.importeTotal)
-            }}
-</template>
-            <template v-else-if="column.key === 'devolver'">
-              <InputNumber
-                v-if="puedeDevolver"
-                v-model:value="
-                  devolucion.cantidades[record.idVarianteProducto] as
-                    | number
-                    | undefined
-                "
-                :min="0"
-                :max="Number(record.cantidad)"
-                :precision="3"
-                size="small"
-                style="width: 110px"
-              />
+      </Card>
+      <Card :title="ventaConsultada ? `Orden #${ventaConsultada.numeroOrden}` : 'Detalle de la venta'" :loading="buscandoVenta">
+        <template v-if="ventaConsultada">
+          <div class="mb-4 flex flex-wrap items-start justify-between gap-4"><div><strong>{{ ventaConsultada.nombreReferencia || 'Sin nombre de referencia' }}</strong><p class="mt-1 text-sm text-muted-foreground">{{ ventaConsultada.paraLlevar ? 'Para llevar' : ventaConsultada.canal === 'SALON' ? 'Salón' : 'Delivery' }} · {{ formatearFechaHora(ventaConsultada.fechaCobro) }}</p></div><strong class="text-2xl">{{ formatearMonto(ventaConsultada.importeTotal) }}</strong></div>
+          <div class="mb-4 flex flex-wrap gap-2"><Tag v-for="p in ventaConsultada.pagos" :key="p.metodo" color="blue">{{ p.metodo }} · {{ formatearMonto(p.monto) }}</Tag><Tag :color="ventaConsultada.cajaAbierta ? 'green' : 'default'">{{ ventaConsultada.cajaAbierta ? 'Caja abierta' : 'Caja cerrada' }}</Tag></div>
+          <Table :columns="columnasLineas" :data-source="ventaConsultada.lineas" :pagination="false" :scroll="{ x: 580 }" row-key="idVarianteProducto" size="small">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'precio'">{{ formatearMonto(record.precioUnitario) }}</template>
+              <template v-else-if="column.key === 'importe'">{{ formatearMonto(record.importeTotal) }}</template>
+              <template v-else-if="column.key === 'devolver' && puedeDevolver"><InputNumber v-model:value="devolucion.cantidades[record.idVarianteProducto]" :min="0" :max="Number(record.cantidad)" :precision="3" :disabled="devolviendo" :aria-label="`Cantidad a devolver de ${record.producto}`" style="width: 100px" /></template>
             </template>
-          </template>
-        </Table>
-
-        <Space
-          v-if="puedeDevolver"
-          class="mt-4"
-          direction="vertical"
-          style="width: 100%"
-        >
-          <Select v-model:value="devolucion.condicion" style="width: 260px">
-            <SelectOption value="CERRADO">
-Producto cerrado (repone stock)
-</SelectOption>
-            <SelectOption value="ABIERTO">Producto abierto</SelectOption>
-            <SelectOption value="PREPARADO">Producto preparado</SelectOption>
-          </Select>
-          <Input
-            v-model:value="devolucion.motivo"
-            placeholder="Motivo de la devolución"
-            :maxlength="240"
-          />
-          <Button danger :loading="devolviendo" @click="devolver">
-Registrar devolución
-</Button>
-        </Space>
-      </template>
-    </Card>
-
-    <!-- Consumo interno -->
-    <Card v-else title="Consumo interno">
-      <Alert type="info" class="mb-3" message="Sin ingreso de dinero. Si el dueño o el trabajador paga, usa Nueva venta." />
-      <Row :gutter="[12, 12]">
-        <Col :xs="24" :md="8">
-          <label>
-            Tipo *
-            <Select v-model:value="consumo.tipo" style="width: 100%">
-              <SelectOption value="DUENO">Dueño</SelectOption>
-              <SelectOption value="PERSONAL">Personal</SelectOption>
-              <SelectOption value="CORTESIA">Cortesía</SelectOption>
-              <SelectOption value="INSUMO">Insumo</SelectOption>
-            </Select>
-          </label>
-        </Col>
-        <Col :xs="24" :md="8">
-          <label>
-            Producto *
-            <Select
-              v-model:value="consumo.idProducto"
-              style="width: 100%"
-              @change="consumo.idVariante = undefined"
-            >
-              <SelectOption
-                v-for="p in consumo.tipo === 'INSUMO' ? insumos : productos"
-                :key="p.idProducto"
-                :value="p.idProducto"
-                >{{ p.nombre }}</SelectOption>
-            </Select>
-          </label>
-        </Col>
-        <Col v-if="consumo.tipo !== 'INSUMO'" :xs="24" :md="8">
-          <label>
-            Variante *
-            <Select
-              v-model:value="consumo.idVariante"
-              style="width: 100%"
-              :disabled="!consumo.idProducto"
-            >
-              <SelectOption
-                v-for="v in variantesConsumo"
-                :key="v.idVarianteProducto"
-                :value="v.idVarianteProducto"
-                >{{ v.nombre }}</SelectOption>
-            </Select>
-          </label>
-        </Col>
-        <Col :xs="24" :md="8">
-          <label>Cantidad *<InputNumber
-              v-model:value="consumo.cantidad"
-              :min="0.000001"
-              style="width: 100%"
-          /></label>
-        </Col>
-        <Col v-if="consumo.tipo !== 'INSUMO'" :xs="24" :md="8">
-          <label>Beneficiario<Input
-              v-model:value="consumo.beneficiario"
-              :maxlength="120"
-          /></label>
-        </Col>
-        <Col :xs="24" :md="8">
-          <label>Motivo *<Input v-model:value="consumo.motivo" :maxlength="240" /></label>
-        </Col>
-      </Row>
-      <Tag v-if="!puedeConsumo" color="orange" class="mt-3">
-Requiere permiso «ventas.cobrar»
-</Tag>
-      <Button
-        v-if="puedeConsumo"
-        class="mt-4"
-        type="primary"
-        :loading="registrandoConsumo"
-        @click="registrarConsumo"
-      >
-        Registrar consumo
-      </Button>
-    </Card>
-
-    <Modal
-      :open="pestanaActiva && modalCobro"
-      @update:open="modalCobro = $event"
-      :title="correccion ? `Corregir pago · Orden #${ correccion.numeroOrden}` : 'Cobrar pedido'"
-      :confirm-loading="cobrando" :closable="!cobrando" :mask-closable="false" :keyboard="!cobrando"
-      :cancel-button-props="{ disabled: cobrando }" :ok-button-props="{ disabled: !listo }"
-      :ok-text="correccion ? 'Confirmar corrección' : 'Confirmar cobro'" cancel-text="Cancelar" @ok="cobrar"
-    >
-      <fieldset :disabled="cobrando" class="space-y-4 py-3">
-        <div class="text-center">
-          <div>Total del pedido</div>
-          <strong class="text-3xl">{{ formatearMonto(importe) }}</strong>
-          <p v-if="correccion">Pago actual · {{ correccion.pagos.map(p => p.metodo).join(' + ') }}</p>
-        </div>
-        <div class="flex gap-2">
-          <Button
-            v-for="tipo in metodosDisponibles" :key="tipo"
-            class="flex-1" size="large" :type="metodo === tipo ? 'primary' : 'default'"
-            :disabled="mismoMetodo(tipo) || cobrando" @click="metodo = tipo"
-          >
-            {{ tipo === 'EFECTIVO' ? 'Efectivo' : tipo === 'MIXTO' ? 'Mixto' : 'QR' }}
-          </Button>
-        </div>
-        <label v-if="metodo === 'MIXTO'" class="block">Importe por QR
-          <InputNumber :value="parteQr ?? undefined" @change="(v) => parteQr = v == null ? null : Number(v)" size="large" :precision="2" :min="0.01" :max="importe - 0.01" style="width:100%" />
-        </label>
-        <Checkbox v-if="metodo !== 'EFECTIVO'" v-model:checked="confirmado">Verifiqué el ingreso de {{ formatearMonto(calculo.qr) }} por QR</Checkbox>
-        <template v-if="metodo !== 'QR'">
-          <label class="block">Efectivo recibido · Debe cubrir {{ formatearMonto(calculo.efectivo) }}
-            <InputNumber :value="recibido ?? undefined" @change="(v) => recibido = v == null ? null : Number(v)" size="large" :precision="2" :min="0" placeholder="Bs" style="width:100%" />
-          </label>
-          <Space wrap>
-            <Button size="large" @click="recibido = calculo.efectivo">Exacto</Button>
-            <Button v-for="billete in [20,50,100,200].filter(b => b > calculo.efectivo)" :key="billete" size="large" @click="recibido = billete">{{ billete }}</Button>
-          </Space>
-          <div v-if="recibido != null" class="flex items-center justify-between rounded-lg bg-slate-500/10 p-4">
-            {{ calculo.cambio < 0 ? 'Falta recibir' : 'Cambio a entregar' }}
-            <strong class="text-2xl">{{ formatearMonto(Math.abs(calculo.cambio)) }}</strong>
+          </Table>
+          <div class="mt-4 flex flex-wrap gap-2"><Button @click="verFicha(ventaConsultada.idVenta)"><template #icon><IconifyIcon icon="lucide:printer" /></template>Ficha del cliente</Button><Button v-if="ventaConsultada.cajaAbierta && sesion.tiene('ventas.corregir_pago')" @click="abrirCobro(ventaConsultada)">Corregir pago</Button><Button v-if="puedeDevolver" danger :aria-expanded="mostrarDevolucion" aria-controls="panel-devolucion" @click="mostrarDevolucion = !mostrarDevolucion">{{ mostrarDevolucion ? 'Ocultar devolución' : 'Registrar devolución' }}</Button></div>
+          <div v-if="puedeDevolver && mostrarDevolucion" id="panel-devolucion" class="panel-devolucion mt-4 space-y-3">
+            <h3 class="font-semibold">Devolver artículos de esta venta</h3><p class="text-sm text-muted-foreground">Indica las cantidades en la tabla y completa los datos de la devolución.</p>
+            <label class="grid gap-1.5 text-sm"><span>Estado del producto</span><Select v-model:value="devolucion.condicion" :disabled="devolviendo" :options="[{ label: 'Producto cerrado (repone stock)', value: 'CERRADO' }, { label: 'Producto abierto', value: 'ABIERTO' }, { label: 'Producto preparado', value: 'PREPARADO' }]" /></label>
+            <label class="grid gap-1.5 text-sm"><span>Motivo de la devolución *</span><Input v-model:value="devolucion.motivo" :disabled="devolviendo" :maxlength="240" placeholder="Explica por qué se devuelve" /></label><Button danger type="primary" :loading="devolviendo" @click="devolver">Confirmar devolución</Button>
           </div>
         </template>
-        <Checkbox v-if="!correccion && necesitaConfirmar" v-model:checked="tamanoConfirmado">
-          Cocina confirmó los tamaños de las piezas que siguen en preparación
-        </Checkbox>
-        <label v-if="correccion" class="block">Motivo de la corrección
-          <Input v-model:value="motivo" :maxlength="240" placeholder="Explica por qué cambias el pago" />
-        </label>
-      </fieldset>
-    </Modal>
-    <Modal
-      :open="pestanaActiva && modalInterno"
-      @update:open="modalInterno = $event"
-      title="Consumo sin ingreso de dinero" ok-text="Registrar consumo" cancel-text="Volver"
-      :mask-closable="false" :confirm-loading="registrandoConsumo" @ok="consumirCarrito"
->
-      <div class="space-y-3">
-        <p v-for="i in carrito" :key="i.idVariante">{{ i.cantidad }} × {{ i.nombre }}</p>
-        <Select v-model:value="interno.tipo" class="w-full" @change="valor => interno.beneficiario = valor === 'DUENO' ? 'Dueño' : ''">
-          <SelectOption value="DUENO">Dueño</SelectOption>
-          <SelectOption value="PERSONAL">Personal</SelectOption>
-          <SelectOption value="CORTESIA">Cortesía</SelectOption>
-        </Select>
-        <Input v-model:value="interno.beneficiario" :maxlength="120" placeholder="Beneficiario" />
-        <Input v-model:value="interno.motivo" :maxlength="240" placeholder="Motivo del consumo" />
+        <div v-else class="estado-vacio"><IconifyIcon icon="lucide:receipt-text" class="size-10 text-muted-foreground" aria-hidden="true" /><p>Selecciona una venta para consultar sus artículos y pagos.</p></div>
+      </Card>
+    </div>
+
+    <Card v-else title="Registrar consumo interno">
+      <div class="mb-5 flex items-start gap-3 rounded-lg bg-primary/5 p-4"><IconifyIcon icon="lucide:utensils" class="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" /><div><h3 class="font-semibold">Salida de productos sin ingreso de dinero</h3><p class="mt-1 text-sm text-muted-foreground">Si el dueño o el trabajador paga, registra una venta desde Nueva venta.</p></div></div>
+      <form @submit.prevent="registrarConsumo">
+        <fieldset :disabled="registrandoConsumo || !puedeConsumo" class="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <label class="campo-venta"><span>Tipo de consumo *</span><Select v-model:value="consumo.tipo" :options="[{ label: 'Dueño', value: 'DUENO' }, { label: 'Personal', value: 'PERSONAL' }, { label: 'Cortesía', value: 'CORTESIA' }, { label: 'Insumo', value: 'INSUMO' }]" /></label>
+          <label class="campo-venta"><span>Producto *</span><Select v-model:value="consumo.idProducto" show-search option-filter-prop="label" placeholder="Buscar producto" :options="(consumo.tipo === 'INSUMO' ? insumos : productos).map(p => ({ label: p.nombre, value: p.idProducto }))" @change="consumo.idVariante = undefined" /></label>
+          <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Variante *</span><Select v-model:value="consumo.idVariante" :disabled="!consumo.idProducto || registrandoConsumo" :options="variantesConsumo.map(v => ({ label: v.nombre, value: v.idVarianteProducto }))" placeholder="Elegir variante" /></label>
+          <label class="campo-venta"><span>Cantidad *</span><InputNumber v-model:value="consumo.cantidad" :min="0.000001" style="width: 100%" /></label>
+          <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Beneficiario</span><Input v-model:value="consumo.beneficiario" :maxlength="120" placeholder="Nombre de quien recibe" /></label>
+          <label class="campo-venta"><span>Motivo *</span><Input v-model:value="consumo.motivo" :maxlength="240" placeholder="Explica el consumo" /></label>
+        </fieldset>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><p class="text-xs text-muted-foreground">Registra únicamente las cantidades reales entregadas.</p><Button v-if="puedeConsumo" type="primary" html-type="submit" :loading="registrandoConsumo">Registrar consumo</Button><Tag v-else color="orange">Requiere permiso de cobro</Tag></div>
+      </form>
+    </Card>
+
+    <DialogoVentas :ancho="metodo === 'MIXTO' ? 'min(960px, calc(100vw - 32px))' : 620" :abierto="pestanaActiva && modalCobro" :titulo="correccion ? `Corregir pago · Orden #${correccion.numeroOrden}` : 'Cobrar pedido'" :subtitulo="correccion ? 'Revisa el medio de pago y explica la corrección.' : `Pedido #${pedido?.idPedido ?? ''} · ${nombreReferencia || 'Sin nombre de referencia'}`" :ocupado="cobrando" :con-cambios="estadoCobro !== cobroInicial" :confirmar-deshabilitado="!listo" :confirmar-texto="correccion ? 'Confirmar corrección' : cobroSinConfirmar ? 'Reintentar el mismo cobro' : 'Confirmar cobro'" @cerrar="modalCobro = false" @cerrado="alCerrarDialogo" @confirmar="cobrar">
+      <div class="cuerpo-cobro" :class="{ 'cobro-mixto': metodo === 'MIXTO' }">
+      <div class="importe-cobro"><span class="text-sm text-muted-foreground">{{ correccion ? 'Total de la venta' : 'Total a cobrar' }}</span><strong>{{ formatearMonto(importe) }}</strong><p v-if="correccion" class="text-xs text-muted-foreground">Pago actual: {{ correccion.pagos.map(p => p.metodo).join(' + ') }}</p></div>
+      <Alert v-if="cobroSinConfirmar" type="warning" show-icon message="Todavía no se confirmó el cobro." description="Conservamos los datos del intento. Revisa el historial antes de cambiarlos o reintenta con los mismos datos."><template #action><Button size="small" @click="revisarCobroPendiente">Ver ventas</Button></template></Alert>
+      <div class="metodos-cobro" aria-label="Medio de pago"><button v-for="tipo in metodosDisponibles" :key="tipo" type="button" :aria-pressed="metodo === tipo" :class="{ seleccionado: metodo === tipo }" :disabled="cobrando || mismoMetodo(tipo)" @click="metodo = tipo"><IconifyIcon :icon="tipo === 'EFECTIVO' ? 'lucide:banknote' : tipo === 'QR' ? 'lucide:qr-code' : 'lucide:split'" class="size-6" aria-hidden="true" /><span>{{ tipo === 'EFECTIVO' ? 'Efectivo' : tipo === 'MIXTO' ? 'Mixto' : 'QR' }}</span></button></div>
+        <div class="distribucion-cobro">
+          <section v-if="metodo !== 'EFECTIVO'" class="seccion-cobro" aria-label="Pago por QR">
+            <h3 v-if="metodo === 'MIXTO'" class="encabezado-medio"><IconifyIcon icon="lucide:qr-code" class="size-5" aria-hidden="true" />Pago por QR</h3>
+            <label v-if="metodo === 'MIXTO'" class="campo-venta"><span>Importe pagado por QR *</span><InputNumber :value="parteQr ?? undefined" size="large" :precision="2" :min="0.01" :max="importe - 0.01" style="width:100%" placeholder="Indica la parte por QR" @change="v => parteQr = v == null ? null : Number(v)" /></label>
+            <div v-if="metodo === 'MIXTO'" class="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-3 text-sm"><span>Por QR <strong class="block">{{ formatearMonto(calculo.qr) }}</strong></span><span>En efectivo <strong class="block">{{ formatearMonto(calculo.efectivo) }}</strong></span></div>
+            <div class="rounded-lg border border-primary/20 bg-primary/5 p-3"><Checkbox v-model:checked="confirmado">Verifiqué el ingreso de <strong>{{ formatearMonto(calculo.qr) }}</strong> por QR</Checkbox></div>
+          </section>
+          <section v-if="metodo !== 'QR'" class="seccion-cobro" aria-label="Pago en efectivo">
+            <h3 v-if="metodo === 'MIXTO'" class="encabezado-medio"><IconifyIcon icon="lucide:banknote" class="size-5" aria-hidden="true" />Pago en efectivo</h3>
+            <label class="campo-venta"><span>Efectivo recibido * <span class="font-normal text-muted-foreground">· debe cubrir {{ formatearMonto(calculo.efectivo) }}</span></span><InputNumber :value="recibido ?? undefined" size="large" :precision="2" :min="0" placeholder="¿Cuánto te entregó el cliente?" style="width:100%" @change="v => recibido = v == null ? null : Number(v)" /></label>
+            <div class="flex flex-wrap gap-2"><Button size="large" @click="recibido = calculo.efectivo">Exacto</Button><Button v-for="billete in [20,50,100,200].filter(b => b > calculo.efectivo)" :key="billete" size="large" @click="recibido = billete">Bs {{ billete }}</Button></div>
+            <div v-if="recibido != null" class="cambio-cobro" :class="{ insuficiente: calculo.cambio < 0 }"><span>{{ calculo.cambio < 0 ? 'Falta recibir' : 'Cambio a entregar' }}</span><strong>{{ formatearMonto(Math.abs(calculo.cambio)) }}</strong></div>
+          </section>
+        </div>
+      <div v-if="!correccion && necesitaConfirmar" class="rounded-lg border border-warning/30 bg-warning/5 p-3"><Checkbox v-model:checked="tamanoConfirmado">Cocina confirmó los tamaños de las piezas que siguen en preparación</Checkbox></div>
+      <label v-if="correccion" class="campo-venta"><span>Motivo de la corrección *</span><Input v-model:value="motivo" :maxlength="240" placeholder="Explica por qué cambia el pago" /></label>
       </div>
-    </Modal>
-    <Modal :open="pestanaActiva && !!ficha" title="Ficha del cliente" ok-text="Imprimir" cancel-text="Cerrar" @cancel="ficha = ''" @ok="imprimir">
-      <pre class="whitespace-pre-wrap">{{ ficha }}</pre>
-    </Modal>
-  </Space>
+      <template #nota><span role="status">{{ ayudaCobro }}</span></template>
+    </DialogoVentas>
+    <DialogoVentas :abierto="pestanaActiva && modalInterno" titulo="Consumo sin cobro" subtitulo="Registra la salida de los artículos del pedido." :ocupado="registrandoConsumo" :con-cambios="JSON.stringify(interno) !== consumoInicial" confirmar-texto="Registrar consumo" @cerrar="modalInterno = false" @cerrado="alCerrarDialogo" @confirmar="consumirCarrito">
+      <div class="rounded-lg bg-muted/50 p-3"><p v-for="i in carrito" :key="i.idVariante" class="py-1 text-sm"><strong>{{ i.cantidad }} ×</strong> {{ i.nombre }}</p></div>
+      <label class="campo-venta"><span>Tipo de consumo *</span><Select v-model:value="interno.tipo" :disabled="registrandoConsumo" :options="[{ label: 'Dueño', value: 'DUENO' }, { label: 'Personal', value: 'PERSONAL' }, { label: 'Cortesía', value: 'CORTESIA' }]" @change="valor => interno.beneficiario = valor === 'DUENO' ? 'Dueño' : ''" /></label>
+      <label class="campo-venta"><span>Beneficiario *</span><Input v-model:value="interno.beneficiario" :maxlength="120" placeholder="Nombre de quien recibe" /></label><label class="campo-venta"><span>Motivo *</span><Input v-model:value="interno.motivo" :maxlength="240" placeholder="Explica el consumo" /></label><template #nota>Esta operación no registra ingreso de dinero.</template>
+    </DialogoVentas>
+    <DialogoVentas :abierto="pestanaActiva && !!ficha" titulo="Ficha del cliente" confirmar-texto="Imprimir ficha" @cerrar="ficha = ''" @confirmar="imprimir"><pre class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm">{{ ficha }}</pre></DialogoVentas>
+    <DialogoVentas :abierto="pestanaActiva && confirmarNuevaVenta" titulo="Empezar una nueva venta" confirmar-texto="Vaciar pedido y empezar" peligro @cerrar="confirmarNuevaVenta = false" @confirmar="nuevaVenta(); confirmarNuevaVenta = false"><p>El pedido actual tiene {{ cantidadArticulos }} artículos. Se quitarán de esta pantalla para empezar otra venta.</p><p v-if="reserva.length" class="text-sm text-muted-foreground">La reserva seguirá disponible en Pendientes. No se cancelará.</p><p v-if="cobroSinConfirmar" class="text-sm text-destructive">Hay un cobro sin confirmar. Revisa las ventas del turno antes de continuar.</p></DialogoVentas>
+  </div>
 </template>
 
 <style scoped>
-.ventas {
-  container-type: inline-size;
+.ventas { container-type: inline-size; }
+.navegacion-ventas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; padding: 8px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--background)); }
+.navegacion-ventas .boton-seccion { display: flex; min-width: 0; height: auto; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; color: hsl(var(--foreground)); background: hsl(var(--muted) / 35%); font-weight: 600; white-space: normal; }
+.navegacion-ventas .boton-seccion > span { margin-inline-start: 0; }
+.navegacion-ventas .boton-seccion:not(:disabled):hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); background: hsl(var(--primary) / 8%); }
+.navegacion-ventas .seccion-activa, .navegacion-ventas .seccion-activa:not(:disabled):hover { border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 2px 6px hsl(var(--primary) / 20%); }
+.contador-pendientes { display: inline-flex; min-width: 24px; height: 24px; flex-shrink: 0; align-items: center; justify-content: center; padding-inline: 6px; border: 1px solid hsl(var(--primary) / 25%); border-radius: 999px; color: hsl(var(--primary)); background: hsl(var(--primary) / 10%); font-size: 12px; font-weight: 700; }
+.seccion-activa .contador-pendientes { border-color: currentColor; color: inherit; background: transparent; }
+.navegacion-ventas .boton-seccion:disabled { cursor: not-allowed; opacity: .5; }
+.venta-pos { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; padding-bottom: 76px; }
+.panel-pedido { display: flex; min-width: 0; height: min(660px, calc(100dvh - 136px)); flex-direction: column; gap: 12px; scroll-margin-top: 104px; }
+.tarjeta-pedido { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.tarjeta-pedido :deep(.ant-card-head) { flex-shrink: 0; min-height: 52px; padding: 0 14px; }
+.tarjeta-pedido :deep(.ant-card-body) { display: flex; flex: 1; min-height: 0; padding: 0; }
+.contenido-pedido { display: grid; flex: 1; min-width: 0; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+.datos-pedido { padding: 12px 14px; border-bottom: 1px solid hsl(var(--border)); }
+.zona-articulos-pedido { min-height: 0; padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.zona-articulos-pedido:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
+.pie-pedido { display: grid; gap: 8px; padding: 12px 14px 8px; border-top: 1px solid hsl(var(--border)); background: hsl(var(--background)); }
+.pedido-vacio { display: flex; min-height: 0; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 0; color: hsl(var(--muted-foreground)); font-size: 13px; text-align: center; }
+.estado-vacio { display: flex; min-height: 200px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: hsl(var(--muted-foreground)); text-align: center; }
+.lineas-pedido { display: grid; gap: 8px; }
+.linea-pedido { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--muted) / 20%); }
+.quitar-linea { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: hsl(var(--destructive)); background: hsl(var(--destructive) / 6%); }
+.control-cantidad { display: flex; align-items: center; gap: 4px; }
+.control-cantidad > button { display: flex; width: 32px; height: 34px; align-items: center; justify-content: center; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); }
+.control-cantidad :deep(input) { padding-inline: 3px; text-align: center; }
+.control-cantidad > button:disabled, .quitar-linea:disabled { cursor: not-allowed; opacity: .4; }
+.total-pedido { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.total-pedido > strong { font-size: 26px; line-height: 1.2; }
+.boton-cobrar { min-height: 46px; font-weight: 600; }
+.otras-acciones { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 0; color: hsl(var(--muted-foreground)); font-size: 12px; text-align: left; }
+.acciones-secundarias { display: grid; width: min(280px, calc(100vw - 48px)); gap: 8px; }
+.ultima-venta { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid hsl(var(--success) / 35%); border-radius: 12px; color: hsl(var(--success)); background: hsl(var(--success) / 5%); }
+.acceso-pedido { position: fixed; right: 20px; bottom: 16px; z-index: 20; display: flex; width: min(390px, calc(100vw - 40px)); align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 12px; color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 6px 20px hsl(var(--primary) / 25%); }
+.historial-ventas { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.lista-ventas { display: grid; max-height: 55dvh; gap: 8px; padding: 2px; overflow-y: auto; }
+.venta-turno { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; text-align: left; }
+.venta-turno:hover, .venta-turno.seleccionada { border-color: hsl(var(--primary)); background: hsl(var(--primary) / 5%); }
+.ayuda-ventas { padding: 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--muted) / 25%); }
+.ayuda-ventas > summary { cursor: pointer; font-size: 13px; font-weight: 500; }
+.panel-devolucion { padding: 16px; border: 1px solid hsl(var(--destructive) / 25%); border-radius: 10px; background: hsl(var(--destructive) / 4%); }
+.campo-venta { display: grid; min-width: 0; align-content: start; gap: 7px; font-size: 14px; }
+.campo-venta > span { font-weight: 500; }
+.importe-cobro { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px; border-radius: 12px; background: hsl(var(--primary) / 5%); }
+.importe-cobro > strong { font-size: 36px; line-height: 1.2; }
+.metodos-cobro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.metodos-cobro > button { display: flex; min-height: 78px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid hsl(var(--border)); border-radius: 10px; }
+.metodos-cobro > button.seleccionado { border-color: hsl(var(--primary)); color: hsl(var(--primary)); background: hsl(var(--primary) / 7%); }
+.metodos-cobro > button:disabled { cursor: not-allowed; opacity: .4; }
+.cambio-cobro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border: 1px solid hsl(var(--success) / 25%); border-radius: 10px; color: hsl(var(--success)); background: hsl(var(--success) / 6%); }
+.cambio-cobro strong { font-size: 26px; }
+.cambio-cobro.insuficiente { border-color: hsl(var(--destructive) / 25%); color: hsl(var(--destructive)); background: hsl(var(--destructive) / 6%); }
+.cuerpo-cobro { display: grid; gap: 16px; }
+.distribucion-cobro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.seccion-cobro { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.encabezado-medio { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+@media (min-width: 768px) {
+  .cobro-mixto { gap: 12px; }
+  .cobro-mixto .distribucion-cobro { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
+  .cobro-mixto .seccion-cobro { padding: 14px; border: 1px solid hsl(var(--border)); border-radius: 12px; }
+  .cobro-mixto .importe-cobro { flex-direction: row; justify-content: space-between; padding: 12px 16px; }
+  .cobro-mixto .importe-cobro > strong { font-size: 30px; }
+  .cobro-mixto .metodos-cobro > button { min-height: 50px; flex-direction: row; }
+  .cobro-mixto .cambio-cobro { padding: 12px; }
 }
-
-.venta-pos {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
-}
-
-.acceso-pedido {
-  position: sticky;
-  top: 72px;
-  z-index: 5;
-  display: block;
-  width: 100%;
-  margin-bottom: 0.75rem;
-  padding: 12px;
-  border-radius: 10px;
-  color: white;
-  text-align: center;
-  background: #11665c;
-}
-
-#pedido-actual {
-  scroll-margin-top: 85px;
-}
-
+.ventas button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
+#ficha-cliente { display: none; }
 @container (min-width: 56rem) {
-  .venta-pos {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
-  }
-
-  .acceso-pedido {
-    display: none;
-  }
+  .venta-pos { grid-template-columns: minmax(0, 1fr) minmax(330px, 390px); padding-bottom: 0; }
+  .panel-pedido { position: sticky; top: 104px; height: var(--alto-pedido, calc(100dvh - 188px)); }
+  .acceso-pedido { display: none; }
+  .historial-ventas { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
 }
-.opciones { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:10px; }
-.opciones button { height:auto; min-height:70px; white-space:normal; padding:10px; }
-.opciones strong { display:block; }
-#ficha-cliente { display:none; }
 </style>
 
 <style>
 @media print {
-  body:has(> #ficha-cliente) > :not(#ficha-cliente) { display:none !important; }
-  #ficha-cliente { display:block !important; color:black; background:white; white-space:pre-wrap; overflow-wrap:anywhere; font:12px monospace; max-width:72mm; }
+  body:has(> #ficha-cliente) > :not(#ficha-cliente) { display: none !important; }
+  #ficha-cliente { display: block !important; color: black; background: white; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px monospace; max-width: 72mm; }
 }
 </style>

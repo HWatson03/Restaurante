@@ -8,6 +8,15 @@
       "files": [
         "backend/openapi/openapi.yaml"
       ]
+    },
+    {
+      "id": 2,
+      "prompt": "Concilia el efectivo del turno con ventas y reembolsos.",
+      "expected_output": "Un retiro posterior no altera el cierre. Entrega conteos, excepciones y posibles compensaciones sujetas a aprobación.",
+      "files": [
+        "backend/src/main/java/res/restaurante/restaurante/caja/CajaService.java",
+        "backend/src/test/java/res/restaurante/restaurante/caja/CajaRulesTest.java"
+      ]
     }
   ]
 }

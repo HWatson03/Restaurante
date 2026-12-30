@@ -6,5 +6,9 @@
   {
     "query": "¿Qué falta para cerrar la etapa 8?",
     "should_trigger": false
+  },
+  {
+    "query": "Concilia el efectivo del turno con ventas y reembolsos.",
+    "should_trigger": true
   }
 ]

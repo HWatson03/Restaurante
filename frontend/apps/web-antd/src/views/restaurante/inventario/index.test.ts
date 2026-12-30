@@ -13,6 +13,7 @@ vi.mock('#/store/sesion', () => ({
 vi.mock('./Recepciones.vue', () => ({ default: { render: () => null } }));
 
 vi.mock('#/api/restaurante/catalogo', () => ({
+  listarUnidades: async () => [{ idUnidadMedida: 1, escala: 0, simbolo: 'ud' }],
   listarProductos: async () => ({
     contenido: [
       { idProducto: 2, idUnidadBase: 1, nombre: 'Agua', tipo: 'PRODUCTO' },
@@ -46,14 +47,18 @@ function escribir(campo: HTMLInputElement, valor: string) {
 
 function input(id: string) {
   const campo = document.getElementById(id);
-  if (!(campo instanceof HTMLInputElement)) throw new TypeError(`Falta el campo ${id}.`);
+  if (!(campo instanceof HTMLInputElement))
+    throw new TypeError(`Falta el campo ${id}.`);
   return campo;
 }
 
 it('muestra una cantidad por artículo y confirma solo las cantidades introducidas', async () => {
   const abierto: inv.Conteo = {
     detalles: [2, 3].map((idProducto) => ({
-      cantidadContada: null, cantidadSistema: 10, diferencia: null, idProducto,
+      cantidadContada: null,
+      cantidadSistema: 10,
+      diferencia: null,
+      idProducto,
     })),
     estado: 'ABIERTO',
     fechaCierre: null,
@@ -63,39 +68,54 @@ it('muestra una cantidad por artículo y confirma solo las cantidades introducid
   };
   let guardado = abierto;
   vi.mocked(inv.iniciarConteo).mockResolvedValue(abierto);
-  vi.mocked(inv.contarArticulo).mockImplementation(async (_sucursal, _conteo, producto, cantidad) => {
-    guardado = {
-      ...guardado,
-      detalles: guardado.detalles.map((fila) =>
-        fila.idProducto === producto ? { ...fila, cantidadContada: cantidad } : fila,
-      ),
-    };
-    return guardado;
+  vi.mocked(inv.contarArticulo).mockImplementation(
+    async (_sucursal, _conteo, producto, cantidad) => {
+      guardado = {
+        ...guardado,
+        detalles: guardado.detalles.map((fila) =>
+          fila.idProducto === producto
+            ? { ...fila, cantidadContada: cantidad }
+            : fila,
+        ),
+      };
+      return guardado;
+    },
+  );
+  vi.mocked(inv.confirmarConteo).mockResolvedValue({
+    ...abierto,
+    estado: 'CONFIRMADO',
   });
-  vi.mocked(inv.confirmarConteo).mockResolvedValue({ ...abierto, estado: 'CONFIRMADO' });
 
   const contenedor = document.createElement('div');
   document.body.append(contenedor);
   const app = createApp(Inventario);
   try {
     app.mount(contenedor);
-    const tab = [...contenedor.querySelectorAll('label')].find((label) => label.textContent?.trim() === 'Conteo físico');
+    const tab = [...contenedor.querySelectorAll('label')].find(
+      (label) => label.textContent?.trim() === 'Conteo físico',
+    );
     expect(tab).toBeDefined();
     tab?.querySelector('input')?.click();
     const selector = await vi.waitFor(() => {
-      const articulos = [...contenedor.querySelectorAll('label')]
-        .find((label) => label.textContent?.trim().startsWith('Artículos a contar'));
+      const articulos = [...contenedor.querySelectorAll('label')].find(
+        (label) => label.textContent?.trim().startsWith('Artículos a contar'),
+      );
       const control = articulos?.querySelector('.ant-select-selector');
       if (!control) throw new Error('Falta el selector de artículos a contar.');
       return control;
     });
     async function seleccionarArticulos() {
-      if (selector.querySelector('input')?.getAttribute('aria-expanded') !== 'true') {
+      if (
+        selector.querySelector('input')?.getAttribute('aria-expanded') !==
+        'true'
+      ) {
         selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       }
       for (const nombre of ['Agua', 'Jugo']) {
         const opcion = await vi.waitFor(() => {
-          const control = document.querySelector<HTMLElement>(`.ant-select-item-option[title="${nombre}"]`);
+          const control = document.querySelector<HTMLElement>(
+            `.ant-select-item-option[title="${nombre}"]`,
+          );
           if (!control) throw new Error(`Falta la opción ${nombre}.`);
           return control;
         });
@@ -103,12 +123,17 @@ it('muestra una cantidad por artículo y confirma solo las cantidades introducid
       }
     }
     await seleccionarArticulos();
-    await vi.waitFor(() => expect(input('cantidad-conteo-3').disabled).toBe(true));
+    await vi.waitFor(() =>
+      expect(input('cantidad-conteo-3').disabled).toBe(true),
+    );
     const motivo = [...contenedor.querySelectorAll('label')]
-      .find((label) => label.textContent?.trim() === 'Motivo')?.querySelector('input');
+      .find((label) => label.textContent?.trim() === 'Motivo')
+      ?.querySelector('input');
     if (!motivo) throw new Error('Falta el motivo del conteo.');
     escribir(motivo, 'Borrador');
-    await vi.waitFor(() => expect(boton('Iniciar conteo').disabled).toBe(false));
+    await vi.waitFor(() =>
+      expect(boton('Iniciar conteo').disabled).toBe(false),
+    );
     boton('Limpiar formulario').click();
     await vi.waitFor(() => expect(motivo.value).toBe(''));
     expect(contenedor.querySelector('#cantidad-conteo-3')).toBeNull();
@@ -116,20 +141,28 @@ it('muestra una cantidad por artículo y confirma solo las cantidades introducid
 
     await seleccionarArticulos();
     escribir(motivo, 'Cierre');
-    await vi.waitFor(() => expect(boton('Iniciar conteo').disabled).toBe(false));
+    await vi.waitFor(() =>
+      expect(boton('Iniciar conteo').disabled).toBe(false),
+    );
     boton('Iniciar conteo').click();
 
-    await vi.waitFor(() => expect(input('cantidad-conteo-2').disabled).toBe(false));
+    await vi.waitFor(() =>
+      expect(input('cantidad-conteo-2').disabled).toBe(false),
+    );
     expect(boton('Cancelar conteo').closest('.ant-card-head')).not.toBeNull();
     expect(input('cantidad-conteo-2').value).toBe('');
     expect(input('cantidad-conteo-3').value).toBe('');
     expect(boton('Confirmar conteo').disabled).toBe(true);
     escribir(input('cantidad-conteo-2'), '0');
     escribir(input('cantidad-conteo-3'), '4');
-    await vi.waitFor(() => expect(boton('Confirmar conteo').disabled).toBe(false));
+    await vi.waitFor(() =>
+      expect(boton('Confirmar conteo').disabled).toBe(false),
+    );
     boton('Confirmar conteo').click();
 
-    await vi.waitFor(() => expect(inv.confirmarConteo).toHaveBeenCalledExactlyOnceWith(1, 7));
+    await vi.waitFor(() =>
+      expect(inv.confirmarConteo).toHaveBeenCalledExactlyOnceWith(1, 7),
+    );
     expect(inv.contarArticulo).toHaveBeenNthCalledWith(1, 1, 7, 2, 0);
     expect(inv.contarArticulo).toHaveBeenNthCalledWith(2, 1, 7, 3, 4);
   } finally {
@@ -137,3 +170,4 @@ it('muestra una cantidad por artículo y confirma solo las cantidades introducid
     contenedor.remove();
   }
 });
+

@@ -6,6 +6,7 @@ import { preferences, usePreferences } from '@vben/preferences';
 
 import { App, ConfigProvider, theme } from 'ant-design-vue';
 
+import NotificacionesApi from '#/components/notificaciones-api.vue';
 import ServicioNoDisponible from '#/components/servicio-no-disponible.vue';
 import SuplantacionBanner from '#/components/suplantacion-banner.vue';
 import { antdLocale } from '#/locales';
@@ -35,6 +36,7 @@ const tokenTheme = computed(() => {
 <template>
   <ConfigProvider :locale="antdLocale" :theme="tokenTheme">
     <App>
+      <NotificacionesApi />
       <ServicioNoDisponible />
       <SuplantacionBanner />
       <RouterView />

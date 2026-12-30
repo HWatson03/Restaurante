@@ -1,5 +1,51 @@
 import type { Componente, Existencia, Pendiente, Pieza, Plantilla } from '#/api/restaurante/cocina';
 
+export function resumirExistencias(filas: Existencia[]) {
+  return filas.reduce((resumen, fila) => {
+    resumen.apartadas += fila.reservadas;
+    if (fila.revisar) {
+      resumen.revisiones += 1;
+      resumen.porVerificar += fila.libres + fila.reservadas;
+    } else if (fila.lista) {
+      resumen.listas += fila.libres;
+    } else {
+      resumen.preparando += fila.libres;
+    }
+    return resumen;
+  }, { apartadas: 0, listas: 0, porVerificar: 0, preparando: 0, revisiones: 0 });
+}
+
+export function agruparExistencias(filas: Existencia[]) {
+  const grupos = new Map<string, Existencia[]>();
+  for (const fila of filas) {
+    const clave = JSON.stringify([fila.id_producto, fila.tamano]);
+    const grupo = grupos.get(clave) ?? [];
+    grupo.push(fila);
+    grupos.set(clave, grupo);
+  }
+  return Array.from(grupos, ([clave, grupo]) => ({
+    clave,
+    nombre: grupo[0]!.nombre,
+    tamano: grupo[0]!.tamano,
+    ...resumirExistencias(grupo),
+  })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.tamano.localeCompare(b.tamano, 'es'));
+}
+
+export function agruparTandas(filas: Existencia[]) {
+  const grupos = new Map<number, Existencia[]>();
+  for (const fila of filas) {
+    const grupo = grupos.get(fila.id_tanda) ?? [];
+    grupo.push(fila);
+    grupos.set(fila.id_tanda, grupo);
+  }
+  return Array.from(grupos.values(), grupo => ({
+    agotada: grupo.every(fila => !fila.revisar && fila.libres === 0 && fila.reservadas === 0),
+    cabecera: grupo[0]!,
+    filas: grupo,
+    resumen: resumirExistencias(grupo),
+  }));
+}
+
 export function rendimiento(plantilla: Plantilla[], pollos: number): Pieza[] {
   return plantilla.map(p => ({
     cantidad: p.cantidad * pollos, idProducto: p.id_producto, tamano: '',

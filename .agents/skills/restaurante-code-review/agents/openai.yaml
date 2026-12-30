@@ -1,4 +1,0 @@
-interface:
-  display_name: "Yaps · Revisión de cambios"
-  short_description: "Restaurante Yaps · Revisión de cambios"
-  default_prompt: "Usa $restaurante-code-review para esta tarea. Revisa el diff sin modificar archivos."

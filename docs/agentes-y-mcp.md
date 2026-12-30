@@ -9,23 +9,25 @@ Abre la raíz de Restaurante como proyecto de confianza y revisa los comandos MC
 | [OpenCode](https://opencode.ai/docs/skills) | AGENTS.md y .opencode/skills enlazado a la fuente compartida | opencode.json |
 | [Antigravity y agy](https://antigravity.google/docs/customization-discovery/) | AGENTS.md y .agents/skills | .agents/plugins/yaps/mcp_config.json dentro del plugin local yaps |
 
-Reabre el proyecto o inicia una sesión nueva tras cambiar la configuración. Si se pide confianza o habilitación del plugin, revisa las rutas y acepta solo en tu proyecto local. La validación del plugin AGY cuenta solo las skills empaquetadas con él. Las 19 skills de Yaps se descubren por separado en el proyecto.
+Reabre el proyecto o inicia una sesión nueva tras cambiar la configuración. Si se pide confianza o habilitación del plugin, revisa las rutas y acepta solo en tu proyecto local. La validación del plugin AGY cuenta solo las skills empaquetadas con él. Las siete skills de Yaps se descubren por separado en el proyecto.
 
-Si un cliente solo lee archivos, indícale «Lee AGENTS.md y .agents/skills/restaurante-caja-revision/SKILL.md antes de revisar la caja». Si no puede leer el repositorio ni admite MCP, estas configuraciones no lo conectan.
+Si un cliente solo lee archivos, indícale «Lee AGENTS.md y .agents/skills/restaurante-diagnostico-incidentes/SKILL.md antes de revisar la caja». Si no puede leer el repositorio ni admite MCP, estas configuraciones no lo conectan.
 
 Para publicar, pide por ejemplo «Usa `restaurante-git` para incluir todos los cambios y subirlos a la rama actual de `origin` en `HWatson03/Restaurante`». Para revisar sin publicar, pide «Indica qué commits faltan por subir y propón un mensaje sin modificar Git».
 
 ## Elegir la guía
 
-Todas llevan el prefijo `restaurante-`. Usa el nombre completo al invocarlas. Por ejemplo, en Codex pide «Usa $restaurante-ventas-pagos para revisar un reintento de QR sin escribir datos». En Claude Code prueba `/restaurante-ventas-pagos`.
+Todas llevan el prefijo `restaurante-`. Usa el nombre completo al invocarlas. Por ejemplo, en Codex pide «Usa $restaurante-diagnostico-incidentes para revisar un reintento de QR sin escribir datos». En Claude Code prueba `/restaurante-diagnostico-incidentes`.
 
-| Necesidad | Sufijos |
+| Necesidad | Sufijo |
 | --- | --- |
-| Coordinar cambios o avanzar el plan | feature-integral, etapas |
-| Persistencia, servicios y contratos | base-datos, migraciones-flyway, backend-modulo, integracion-api |
-| Interfaz y acceso | frontend-vben, seguridad |
-| Operación | recetas, inventario, caja-revision, ventas-pagos, devoluciones, reportes |
-| Investigar y verificar | auditoria, diagnostico-incidentes, code-review, verificacion |
+| Coordinar varias capas o revisar un diff | feature-integral |
+| Servicios Spring Boot, permisos y transacciones | backend-modulo |
+| Pantallas y componentes Vue | frontend-vben |
+| Contrastar cliente, controlador y OpenAPI | integracion-api |
+| Consultar PostgreSQL o preparar migraciones Flyway | base-datos |
+| Investigar fallos o conciliar saldos en lectura | diagnostico-incidentes |
+| Preparar commits o publicar con autorización | git |
 
 Cada carpeta contiene SKILL.md, metadatos en agents/openai.yaml y ejemplos en evals/. En una sesión limpia prueba las consultas de trigger-queries.json sin mencionar la skill y compara su selección con should_trigger. En otra sesión evalúa la respuesta al prompt de evals.json frente a expected_output y los archivos indicados. La validez del formato no mide la selección automática.
 
