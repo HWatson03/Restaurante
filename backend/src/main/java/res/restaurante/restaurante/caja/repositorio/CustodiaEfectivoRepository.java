@@ -6,7 +6,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import res.restaurante.restaurante.caja.entidad.CustodiaEfectivo;
 public interface CustodiaEfectivoRepository extends JpaRepository<CustodiaEfectivo,Long> {
-    List<CustodiaEfectivo> findAllByIdSesionCajaOrderByFechaCreacionDesc(Long session);
+
+    @Query(value = """
+            SELECT * FROM custodias_efectivo
+            WHERE id_sesion_caja = :session
+            ORDER BY fecha_creacion DESC
+            """, nativeQuery = true)
+    List<CustodiaEfectivo> findAllByIdSesionCajaOrderByFechaCreacionDesc(@Param("session") Long session);
     @Query(value = """
             SELECT count(*) > 0
             FROM custodias_efectivo c
@@ -51,5 +57,13 @@ public interface CustodiaEfectivoRepository extends JpaRepository<CustodiaEfecti
             FOR UPDATE
             """, nativeQuery = true)
     Optional<CustodiaEfectivo> bloquearPendiente(@Param("session") Long session);
-    Optional<CustodiaEfectivo> findByIdCustodiaEfectivoAndIdSesionCaja(Long id,Long session);
+
+    @Query(value = """
+            SELECT * FROM custodias_efectivo
+            WHERE id_custodia_efectivo = :id
+              AND id_sesion_caja = :session
+            """, nativeQuery = true)
+    Optional<CustodiaEfectivo> findByIdCustodiaEfectivoAndIdSesionCaja(
+            @Param("id") Long id,
+            @Param("session") Long session);
 }

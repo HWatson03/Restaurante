@@ -56,6 +56,15 @@ public interface LoteInventarioRepository extends JpaRepository<LoteInventario,L
               AND l.fecha_vencimiento < :hoy
             """, nativeQuery = true)
     BigDecimal saldoVencido(@Param("branch") Long branch,@Param("product") Long product,@Param("hoy") LocalDate hoy);
+
+    @Query(value = """
+            SELECT * FROM lotes_inventario
+            WHERE id_sucursal = :branch AND fecha_vencimiento BETWEEN :desde AND :hasta AND cantidad_restante > :cantidad
+            ORDER BY fecha_vencimiento ASC
+            """, nativeQuery = true)
     List<LoteInventario> findAllByIdSucursalAndFechaVencimientoBetweenAndCantidadRestanteGreaterThanOrderByFechaVencimientoAsc(
-            Long branch,LocalDate desde,LocalDate hasta,BigDecimal cantidad);
+            @Param("branch") Long branch,
+            @Param("desde") LocalDate desde,
+            @Param("hasta") LocalDate hasta,
+            @Param("cantidad") BigDecimal cantidad);
 }

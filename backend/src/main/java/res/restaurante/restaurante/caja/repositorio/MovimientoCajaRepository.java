@@ -6,10 +6,35 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import res.restaurante.restaurante.caja.entidad.MovimientoCaja;
 public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja,Long> {
-    Optional<MovimientoCaja> findByIdSesionCajaAndIdempotencyKey(Long session,String key);
-    List<MovimientoCaja> findAllByIdSesionCajaOrderByFechaCreacionAsc(Long session);
-    boolean existsByIdSesionCajaAndIdempotencyKey(Long session,String key);
-    java.util.Optional<MovimientoCaja> findByIdGasto(Long expense);
+
+    @Query(value = """
+            SELECT * FROM movimientos_caja
+            WHERE id_sesion_caja = :session
+              AND idempotency_key = :key
+            """, nativeQuery = true)
+    Optional<MovimientoCaja> findByIdSesionCajaAndIdempotencyKey(
+            @Param("session") Long session,
+            @Param("key") String key);
+
+    @Query(value = """
+            SELECT * FROM movimientos_caja
+            WHERE id_sesion_caja = :session
+            ORDER BY fecha_creacion ASC
+            """, nativeQuery = true)
+    List<MovimientoCaja> findAllByIdSesionCajaOrderByFechaCreacionAsc(@Param("session") Long session);
+
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM movimientos_caja
+            WHERE id_sesion_caja = :session
+              AND idempotency_key = :key)
+            """, nativeQuery = true)
+    boolean existsByIdSesionCajaAndIdempotencyKey(@Param("session") Long session, @Param("key") String key);
+
+    @Query(value = """
+            SELECT * FROM movimientos_caja
+            WHERE id_gasto IS NOT DISTINCT FROM CAST(:expense AS bigint)
+            """, nativeQuery = true)
+    java.util.Optional<MovimientoCaja> findByIdGasto(@Param("expense") Long expense);
     @Query(value = """
             SELECT coalesce(sum(CASE WHEN m.tipo IN ('DEPOSITO','AJUSTE_CUSTODIA','VENTA','PAGO_ENTRADA') THEN m.monto ELSE -m.monto END),0)
             FROM movimientos_caja m

@@ -13,6 +13,9 @@ Consulta `scripts/db/psql.sh` y la sección aplicable de `docs/plan-implementaci
 - Comprobar datos de una sesión de caja, venta, inventario o usuario.
 - Contrastar una afirmación del código con datos reales.
 
+## Consultas en la aplicación
+Las consultas personalizadas de los repositorios requieren SQL nativo de PostgreSQL con parámetros enlazados mediante `@Query(nativeQuery = true)` y `@Param` o JDBC. Se conserva el CRUD heredado. No usar consultas derivadas, JPQL ni HQL. Contrasta tablas, columnas y nulabilidad con la base activa antes de redactar el SQL.
+
 ## Consultas de lectura
 Confirma current_database() y usa el connectionId devuelto. Una conexión fallida no equivale a cero filas.
 1. **MCP `restaurante-db`** (definido en `.mcp.json` y `opencode.json`, lanzado por `scripts/db/mcp-postgres.sh`). Flujo:

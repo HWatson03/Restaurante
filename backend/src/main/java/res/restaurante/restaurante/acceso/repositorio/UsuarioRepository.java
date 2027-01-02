@@ -11,9 +11,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import res.restaurante.restaurante.acceso.entidad.Usuario;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
-    Optional<Usuario> findByNombreUsuario(String nombreUsuario);
 
-    boolean existsByNombreUsuario(String nombreUsuario);
+    @Query(value = "SELECT * FROM usuarios WHERE nombre_usuario = :nombreUsuario", nativeQuery = true)
+    Optional<Usuario> findByNombreUsuario(@Param("nombreUsuario") String nombreUsuario);
+
+
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM usuarios WHERE nombre_usuario = :nombreUsuario)", nativeQuery = true)
+    boolean existsByNombreUsuario(@Param("nombreUsuario") String nombreUsuario);
 
     @Query(value = "SELECT u.* FROM usuarios u WHERE u.activo=:activo ORDER BY u.id_usuario",
             countQuery = "SELECT count(*) FROM usuarios u WHERE u.activo=:activo", nativeQuery = true)

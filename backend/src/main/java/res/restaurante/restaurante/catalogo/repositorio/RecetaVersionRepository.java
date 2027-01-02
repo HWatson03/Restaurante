@@ -15,7 +15,34 @@ public interface RecetaVersionRepository extends JpaRepository<RecetaVersion, Lo
               AND r.id_variante_producto IS NOT DISTINCT FROM CAST(:idVariante AS bigint)
             """, nativeQuery = true)
     int obtenerUltimaVersion(@Param("idProducto") Long idProducto, @Param("idVariante") Long idVariante);
-    List<RecetaVersion> findAllByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(Long idProducto, Long idVariante);
-    Optional<RecetaVersion> findFirstByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(Long idProducto, Long idVariante);
-    Optional<RecetaVersion> findByIdRecetaVersionAndIdProducto(Long id, Long idProducto);
+
+    @Query(value = """
+            SELECT * FROM recetas_versiones
+            WHERE id_producto = :idProducto
+              AND id_variante_producto IS NOT DISTINCT FROM CAST(:idVariante AS bigint)
+            ORDER BY numero_version DESC
+            """, nativeQuery = true)
+    List<RecetaVersion> findAllByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(
+            @Param("idProducto") Long idProducto,
+            @Param("idVariante") Long idVariante);
+
+    @Query(value = """
+            SELECT * FROM recetas_versiones
+            WHERE id_producto = :idProducto
+              AND id_variante_producto IS NOT DISTINCT FROM CAST(:idVariante AS bigint)
+            ORDER BY numero_version DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<RecetaVersion> findFirstByIdProductoAndIdVarianteProductoOrderByNumeroVersionDesc(
+            @Param("idProducto") Long idProducto,
+            @Param("idVariante") Long idVariante);
+
+    @Query(value = """
+            SELECT * FROM recetas_versiones
+            WHERE id_receta_version = :id
+              AND id_producto = :idProducto
+            """, nativeQuery = true)
+    Optional<RecetaVersion> findByIdRecetaVersionAndIdProducto(
+            @Param("id") Long id,
+            @Param("idProducto") Long idProducto);
 }

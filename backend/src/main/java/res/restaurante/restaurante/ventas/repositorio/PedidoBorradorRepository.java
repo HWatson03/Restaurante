@@ -9,8 +9,18 @@ import res.restaurante.restaurante.ventas.entidad.PedidoBorrador;
 public interface PedidoBorradorRepository extends JpaRepository<PedidoBorrador,Long> {
     @Query(value="SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(concat('pedido-idem:',:branch,':',:key),471140))",nativeQuery=true)
     Integer bloquearIdempotencia(@Param("branch") Long branch,@Param("key") String key);
-    Optional<PedidoBorrador> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
-    Optional<PedidoBorrador> findByIdPedidoAndIdSucursal(Long id,Long branch);
+
+    @Query(value = """
+            SELECT * FROM pedidos_borrador
+            WHERE id_sucursal = :branch
+              AND clave_idempotencia = :key
+            """, nativeQuery = true)
+    Optional<PedidoBorrador> findByIdSucursalAndClaveIdempotencia(
+            @Param("branch") Long branch,
+            @Param("key") String key);
+
+    @Query(value = "SELECT * FROM pedidos_borrador WHERE id_pedido = :id AND id_sucursal = :branch", nativeQuery = true)
+    Optional<PedidoBorrador> findByIdPedidoAndIdSucursal(@Param("id") Long id, @Param("branch") Long branch);
     @Query(value="SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(concat('pedido-oper:',:branch,':',:id),471140))",nativeQuery=true)
     Integer bloquearOperacion(@Param("id") Long id,@Param("branch") Long branch);
     @Query(value = """

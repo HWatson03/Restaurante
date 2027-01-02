@@ -27,7 +27,7 @@ Usa esta skill para cualquier cambio en `backend/src/main/java/res/restaurante/r
 
 ## 3. Reglas que siempre aplican
 
-- Consultas explícitas solo en repositorios y en SQL nativo de PostgreSQL (nativeQuery = true o JDBC). Prohibido JPQL/HQL. Se permiten CRUD y métodos derivados. Usa FOR UPDATE para bloqueos de escritura en SQL nativo.
+- Declara cada consulta personalizada en el repositorio con SQL nativo de PostgreSQL (`@Query(value = ..., nativeQuery = true)` y `@Param`, o JDBC parametrizado). Conserva el CRUD heredado. Prohibidos JPQL, HQL y consultas derivadas del nombre. Usa `FOR UPDATE` para bloqueos de escritura, `@Modifying` para DML anotado y `countQuery` con los mismos filtros para páginas. Revisa la semántica de nulos, orden y límites.
 
 - **Identificadores:** `private Long idXxx` y `@Column(name = "id_xxx")`. Las FK con `@JoinColumn(name = "id_...")` con el mismo nombre que la clave referenciada. Nunca `id` genérico.
 - **Dinero y cantidades:** `BigDecimal`. Escala y redondeo explícitos. Nunca `double` ni `float`.

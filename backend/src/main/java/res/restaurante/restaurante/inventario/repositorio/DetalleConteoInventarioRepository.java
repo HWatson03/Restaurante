@@ -8,8 +8,22 @@ import org.springframework.data.repository.query.Param;
 import res.restaurante.restaurante.inventario.entidad.DetalleConteoInventario;
 
 public interface DetalleConteoInventarioRepository extends JpaRepository<DetalleConteoInventario,Long> {
-    List<DetalleConteoInventario> findAllByIdConteoInventarioOrderByIdProducto(Long countId);
-    Optional<DetalleConteoInventario> findByIdConteoInventarioAndIdProducto(Long countId,Long productId);
+
+    @Query(value = """
+            SELECT * FROM detalle_conteo_inventario
+            WHERE id_conteo_inventario = :countId
+            ORDER BY id_producto ASC
+            """, nativeQuery = true)
+    List<DetalleConteoInventario> findAllByIdConteoInventarioOrderByIdProducto(@Param("countId") Long countId);
+
+    @Query(value = """
+            SELECT * FROM detalle_conteo_inventario
+            WHERE id_conteo_inventario = :countId
+              AND id_producto = :productId
+            """, nativeQuery = true)
+    Optional<DetalleConteoInventario> findByIdConteoInventarioAndIdProducto(
+            @Param("countId") Long countId,
+            @Param("productId") Long productId);
     @Query(value = """
             SELECT count(*)
             FROM detalle_conteo_inventario d

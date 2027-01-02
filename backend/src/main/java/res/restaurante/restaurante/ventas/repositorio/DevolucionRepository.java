@@ -11,8 +11,14 @@ import res.restaurante.restaurante.ventas.entidad.Devolucion;
 public interface DevolucionRepository extends JpaRepository<Devolucion,Long> {
     @Query(value="SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(concat('devolucion-idem:',:branch,':',:key),471150))",nativeQuery=true)
     Integer bloquearIdempotencia(@Param("branch") Long branch,@Param("key") String key);
-    Optional<Devolucion> findByIdSucursalAndClaveIdempotencia(Long branch,String key);
-    List<Devolucion> findAllByIdVentaOrderByFechaDevolucionAsc(Long sale);
+
+    @Query(value = "SELECT * FROM devoluciones WHERE id_sucursal = :branch AND clave_idempotencia = :key", nativeQuery = true)
+    Optional<Devolucion> findByIdSucursalAndClaveIdempotencia(
+            @Param("branch") Long branch,
+            @Param("key") String key);
+
+    @Query(value = "SELECT * FROM devoluciones WHERE id_venta = :sale ORDER BY fecha_devolucion ASC", nativeQuery = true)
+    List<Devolucion> findAllByIdVentaOrderByFechaDevolucionAsc(@Param("sale") Long sale);
     @Query(value = """
             SELECT coalesce(sum(l.cantidad),0)
             FROM devolucion_lineas l

@@ -17,6 +17,22 @@ public interface PrecioVarianteRepository extends JpaRepository<PrecioVariante, 
             FOR UPDATE
             """, nativeQuery = true)
     Optional<PrecioVariante> buscarVigenteParaActualizar(@Param("idVariante") Long idVariante, @Param("canal") String canal);
-    Optional<PrecioVariante> findFirstByIdVarianteProductoAndCanalAndVigenteHastaIsNull(Long idVariante, String canal);
-    List<PrecioVariante> findAllByIdVarianteProductoOrderByVigenteDesdeDesc(Long idVariante);
+
+    @Query(value = """
+            SELECT * FROM precios_variante
+            WHERE id_variante_producto = :idVariante
+              AND canal = :canal
+              AND vigente_hasta IS NULL
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<PrecioVariante> findFirstByIdVarianteProductoAndCanalAndVigenteHastaIsNull(
+            @Param("idVariante") Long idVariante,
+            @Param("canal") String canal);
+
+    @Query(value = """
+            SELECT * FROM precios_variante
+            WHERE id_variante_producto = :idVariante
+            ORDER BY vigente_desde DESC
+            """, nativeQuery = true)
+    List<PrecioVariante> findAllByIdVarianteProductoOrderByVigenteDesdeDesc(@Param("idVariante") Long idVariante);
 }
