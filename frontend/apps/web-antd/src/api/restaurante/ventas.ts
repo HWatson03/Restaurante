@@ -160,11 +160,12 @@ export const devolverVenta = (
     }[];
     motivo: string;
   },
+  clave?: string,
 ) =>
   requestClient.post<Devolucion>(
     `${base(idSucursal)}/ventas/${idVenta}/devoluciones`,
     body,
-    cabecera(),
+    cabecera(clave),
   );
 
 export const registrarConsumoInterno = (

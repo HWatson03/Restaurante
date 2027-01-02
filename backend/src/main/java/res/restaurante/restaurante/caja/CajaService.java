@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import res.restaurante.restaurante.acceso.AccesoService;
 import res.restaurante.restaurante.caja.entidad.*;
 import res.restaurante.restaurante.caja.repositorio.*;
+import res.restaurante.restaurante.cocina.CocinaEventosService;
 import res.restaurante.restaurante.config.security.JwtUser;
 import static res.restaurante.restaurante.caja.CajaDto.*;
 
@@ -26,6 +27,7 @@ public class CajaService {
     private final CustodiaService custodiaService;
     private final GastoService gastoService;
     private final SesionCajaService sesionCajaService;
+    private final CocinaEventosService cocinaEventos;
 
     @Transactional
     public Caja abrir(JwtUser actor,Long branch,BigDecimal fund,Long owner,Long sourceSession){
@@ -59,7 +61,7 @@ public class CajaService {
     /** Situación de la sucursal para abrir o atender caja: sesión abierta y custodia pendiente de una caja anterior. Solo lectura. */
     @Transactional(readOnly=true)
     public Turno turno(JwtUser actor,Long branch){
-        sesionCajaService.autorizar(actor,branch,"gastos.consultar");
+        sesionCajaService.autorizarAlguno(actor,branch,"gastos.consultar","caja.abrir","caja.cerrar","ventas.cobrar");
         Caja abierta=sesiones.findFirstByIdSucursalAndEstado(branch,"ABIERTA").map(this::dto).orElse(null);
         Custodia pendiente=custodias.pendientesEnSucursal(branch).stream().findFirst()
                 .map(c->new Custodia(c.getIdCustodiaEfectivo(),c.getIdSesionCaja(),c.getSaldoPendiente(),c.getEstado())).orElse(null);
@@ -100,6 +102,7 @@ public class CajaService {
         if(counted.signum()>0){String custodyKey="cierre-custodia-"+id;if(movimientos.existsByIdSesionCajaAndIdempotencyKey(id,custodyKey))sesionCajaService.conflicto("Ya existe custodia registrada para el cierre");MovimientoCaja source=movimientos.saveAndFlush(new MovimientoCaja(id,"RETIRO_CUSTODIA",counted.setScale(2),"Efectivo contado al cierre",custodyKey));custodias.save(new CustodiaEfectivo(id,source.getIdMovimientoCaja(),counted.setScale(2)));}
         sesiones.liberarPendientes(id,branch);
         s.cerrar(expected,counted.setScale(2),actor.userId(),why);
+        cocinaEventos.notificarDespuesDeCommit(branch,"cierre_caja");
         return dto(s);
     }
 

@@ -14,20 +14,18 @@ import {
   message,
   Modal,
   Segmented,
-  Select,
-  SelectOption,
   Space,
   Table,
   Tag,
 } from 'ant-design-vue';
 
 import * as api from '#/api/restaurante/caja';
+import EncabezadoOperacion from '#/components/encabezado-operacion.vue';
 import { useSesionStore } from '#/store/sesion';
 import {
   diferenciaCierre,
   hayDiferencia,
   validarCierre,
-  validarGasto,
   validarRetiro,
 } from '#/utils/caja';
 import { usePestanaActiva } from '#/utils/pestana-activa';
@@ -40,6 +38,9 @@ import {
   requerir,
 } from '#/utils/restaurante';
 
+import DialogoAbrirCaja from './DialogoAbrirCaja.vue';
+import DialogoRegistrarGasto from './DialogoRegistrarGasto.vue';
+
 defineOptions({ name: 'Caja' });
 
 const pestanaActiva = usePestanaActiva();
@@ -50,9 +51,6 @@ const puedeCerrar = computed(() => sesion.tiene('caja.cerrar'));
 const puedeRetiros = computed(() => sesion.tiene('caja.retiros'));
 const puedeGastos = computed(() => sesion.tiene('gastos.registrar'));
 const puedeCorregir = computed(() => sesion.tiene('gastos.corregir'));
-const puedeCategorias = computed(() =>
-  sesion.tiene('gastos.categorias.administrar'),
-);
 
 type Seccion = 'gastos' | 'sesiones';
 const seccion = ref<Seccion>('sesiones');
@@ -97,18 +95,9 @@ const esperadoCierre = disponibleCaja;
 const diferenciaVista = computed(() =>
   diferenciaCierre(esperadoCierre.value, Number(formCierre.efectivoContado)),
 );
-const diferenciaApertura = computed(() =>
-  custodiaPendiente.value
-    ? diferenciaCierre(
-        custodiaPendiente.value.montoPendiente,
-        Number(formAbrir.fondoInicial),
-      )
-    : 0,
-);
 
 // Claves de idempotencia: una por formulario abierto; se reutilizan en los reintentos.
 const claveMovimiento = ref(api.nuevaClave());
-const claveGasto = ref(api.nuevaClave());
 const claveCorreccion = ref(api.nuevaClave());
 
 async function cargarTurno() {
@@ -132,29 +121,12 @@ const columnasSesiones: TableColumnsType<api.SesionCaja> = [
   { key: 'fondo', title: 'Fondo inicial', width: 140 },
   { key: 'estado', title: 'Estado', width: 120 },
   { key: 'cierre', title: 'Cierre', width: 170 },
+  { key: 'arqueo', title: 'Contado / Esperado', width: 190 },
   { key: 'diferencia', title: 'Diferencia', width: 130 },
-
+  { key: 'motivo', title: 'Motivo de cierre', width: 220 },
 ];
 
 const modalAbrir = ref(false);
-const formAbrir = reactive({ fondoInicial: 0 as number });
-
-async function abrirCaja() {
-  if (idSucursal.value === null) return;
-  const res = await intentar(() =>
-    api.abrirSesion(requerir(idSucursal.value), {
-      fondoInicial: Number(formAbrir.fondoInicial),
-      idResponsable: sesion.identidad?.idUsuario,
-      // Si hay efectivo pendiente de la caja anterior, se transfiere automáticamente a esta apertura.
-      idSesionOrigen: custodiaPendiente.value?.idSesionOrigen,
-    }),
-  );
-  if (res) {
-    message.success('Caja abierta');
-    modalAbrir.value = false;
-    await cargarSesiones();
-  }
-}
 
 /* ---------- Movimientos y cierre ---------- */
 
@@ -292,92 +264,18 @@ const columnasGastos: TableColumnsType<api.Gasto> = [
 ];
 
 const modalGasto = ref(false);
-const guardandoGasto = ref(false);
-const formGasto = reactive({
-  descripcion: '',
-  fechaComprobante: '',
-  idCategoria: undefined as number | undefined,
-  metodoPago: 'EFECTIVO' as api.MetodoPagoGasto,
-  monto: 0 as number,
-  nuevaCategoria: '',
-});
 
 function abrirGasto() {
-  claveGasto.value = api.nuevaClave();
-  Object.assign(formGasto, {
-    descripcion: '',
-    fechaComprobante: '',
-    idCategoria: undefined,
-    metodoPago: 'EFECTIVO',
-    monto: 0,
-    nuevaCategoria: '',
-  });
   modalGasto.value = true;
 }
 
-async function crearCategoria() {
-  if (!formGasto.nuevaCategoria.trim() || idSucursal.value === null) return;
-  const res = await intentar(() =>
-    api.crearCategoriaGasto(
-      requerir(idSucursal.value),
-      formGasto.nuevaCategoria.trim(),
-    ),
-  );
-  if (res) {
-    formGasto.idCategoria = res.idCategoria;
-    formGasto.nuevaCategoria = '';
-    categorias.value = [...categorias.value, res];
-  }
+function alCrearCategoria(nueva: api.CategoriaGasto) {
+  categorias.value = [...categorias.value, nueva];
 }
 
-async function registrarGasto() {
-  if (!sesionAbierta.value || idSucursal.value === null) {
-    message.warning('Debe haber una caja abierta para registrar gastos.');
-    return;
-  }
-  if (!esMiCaja.value) {
-    message.warning('La caja abierta está a cargo de otro cajero.');
-    return;
-  }
-  if (
-    !formGasto.idCategoria ||
-    !formGasto.descripcion.trim() ||
-    !(formGasto.monto > 0)
-  ) {
-    message.warning('Complete categoría, descripción y monto.');
-    return;
-  }
-  const errorGasto = validarGasto({
-    disponible: disponibleCaja.value,
-    metodo: formGasto.metodoPago,
-    monto: Number(formGasto.monto),
-  });
-  if (errorGasto) {
-    message.warning(errorGasto);
-    return;
-  }
-  guardandoGasto.value = true;
-  const res = await intentar(() =>
-    api.registrarGasto(
-      requerir(idSucursal.value),
-      requerir(sesionAbierta.value).idSesion,
-      {
-        descripcion: formGasto.descripcion.trim(),
-        fechaComprobante: formGasto.fechaComprobante || undefined,
-        idCategoria: requerir(formGasto.idCategoria),
-        metodoPago: formGasto.metodoPago,
-        monto: Number(formGasto.monto),
-      },
-      claveGasto.value,
-    ),
-  );
-  guardandoGasto.value = false;
-  if (res) {
-    message.success('Gasto registrado');
-    modalGasto.value = false;
-    await cargarGastos();
-    await cargarSesiones();
-  }
+async function alRegistrarGasto() {
+  await cargarGastos();
+  await cargarSesiones();
 }
 
 const gastoCorregir = ref<api.Gasto | null>(null);
@@ -439,6 +337,11 @@ onActivated(() => {
 
 <template>
   <Space direction="vertical" :size="16" style="width: 100%">
+    <EncabezadoOperacion
+      titulo="Caja y gastos"
+      icono="lucide:wallet"
+      detalle="Consulta los turnos y registra los movimientos de caja."
+    />
     <Segmented
       v-model:value="seccion"
       block
@@ -533,11 +436,21 @@ onActivated(() => {
             formatearFechaHora(record.fechaCierre)
           }}
 </template>
+          <template v-else-if="column.key === 'arqueo'">
+            <span v-if="record.efectivoContado !== null">
+              {{ formatearMonto(record.efectivoContado) }} /
+              {{ formatearMonto(record.efectivoEsperado) }}
+            </span>
+            <span v-else class="text-muted-foreground">En curso</span>
+          </template>
           <template v-else-if="column.key === 'diferencia'">
 {{
             formatearMonto(record.diferencia)
           }}
 </template>
+          <template v-else-if="column.key === 'motivo'">
+            {{ record.motivoCierre || '—' }}
+          </template>
         </template>
       </Table>
     </Card>
@@ -615,29 +528,12 @@ Corregir
     </Card>
 
     <!-- Abrir caja -->
-    <Modal
-      :open="pestanaActiva && modalAbrir"
-      @update:open="modalAbrir = $event"
-      title="Abrir caja"
-      ok-text="Abrir"
-      cancel-text="Cancelar"
-      @ok="abrirCaja"
-    >
-      <Alert
-        v-if="custodiaPendiente"
-        type="warning"
-        show-icon
-        class="mb-3"
-        :message="`Se transferirán ${formatearMonto(custodiaPendiente.montoPendiente)} de la caja #${custodiaPendiente.idSesionOrigen}.`"
-        :description="`Si el fondo contado no coincide, la diferencia de apertura (${formatearMonto(diferenciaApertura)}) quedará registrada.`"
-      />
-      <label>Fondo inicial (Bs) *<InputNumber
-          v-model:value="formAbrir.fondoInicial"
-          :min="0"
-          :precision="2"
-          style="width: 100%"
-      /></label>
-    </Modal>
+    <DialogoAbrirCaja
+      :abierto="pestanaActiva && modalAbrir"
+      :custodia-pendiente="custodiaPendiente"
+      @update:abierto="modalAbrir = $event"
+      @abierta="cargarSesiones"
+    />
 
     <!-- Depósito / retiro -->
     <Modal
@@ -738,62 +634,16 @@ Corregir
     </Modal>
 
     <!-- Registrar gasto -->
-    <Modal
-      :open="pestanaActiva && modalGasto"
-      @update:open="modalGasto = $event"
-      title="Registrar gasto"
-      :confirm-loading="guardandoGasto"
-      ok-text="Registrar"
-      cancel-text="Cancelar"
-      @ok="registrarGasto"
-    >
-      <Space direction="vertical" :size="12" style="width: 100%">
-        <label>
-          Categoría *
-          <Select
-            v-model:value="formGasto.idCategoria"
-            style="width: 100%"
-            placeholder="Seleccione"
-          >
-            <SelectOption
-              v-for="c in categorias"
-              :key="c.idCategoria"
-              :value="c.idCategoria"
-              >{{ c.nombre }}</SelectOption>
-          </Select>
-        </label>
-        <Space v-if="puedeCategorias">
-          <Input
-            v-model:value="formGasto.nuevaCategoria"
-            placeholder="Nueva categoría"
-            :maxlength="100"
-            style="width: 220px"
-          />
-          <Button size="small" @click="crearCategoria">Crear categoría</Button>
-        </Space>
-        <label>Descripción *<Input
-            v-model:value="formGasto.descripcion"
-            :maxlength="240"
-        /></label>
-        <label>
-          Método de pago *
-          <Select v-model:value="formGasto.metodoPago" style="width: 100%">
-            <SelectOption value="EFECTIVO">Efectivo (sale de caja)</SelectOption>
-            <SelectOption value="OTRO">Otro (no afecta caja)</SelectOption>
-          </Select>
-        </label>
-        <label>Monto (Bs) *<InputNumber
-            v-model:value="formGasto.monto"
-            :min="0.01"
-            :precision="2"
-            style="width: 100%"
-        /></label>
-        <label>Fecha del comprobante<Input
-            v-model:value="formGasto.fechaComprobante"
-            type="date"
-        /></label>
-      </Space>
-    </Modal>
+    <DialogoRegistrarGasto
+      :abierto="pestanaActiva && modalGasto"
+      :categorias-iniciales="categorias"
+      :disponible-caja="disponibleCaja"
+      :es-mi-caja="esMiCaja"
+      :sesion-abierta="sesionAbierta"
+      @update:abierto="modalGasto = $event"
+      @categoria-creada="alCrearCategoria"
+      @registrado="alRegistrarGasto"
+    />
   </Space>
 </template>
 

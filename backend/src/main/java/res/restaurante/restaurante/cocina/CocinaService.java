@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import res.restaurante.restaurante.acceso.AccesoService;
 import res.restaurante.restaurante.acceso.repositorio.SucursalRepository;
 import res.restaurante.restaurante.caja.repositorio.SesionCajaRepository;
@@ -25,14 +26,16 @@ public class CocinaService {
     private final SucursalRepository sucursales;
     private final SesionCajaRepository sesiones;
     private final InventarioService inventario;
+    private final CocinaEventosService eventos;
 
     public CocinaService(CocinaRepository repositorio,AccesoService acceso,SucursalRepository sucursales,
-                         SesionCajaRepository sesiones,InventarioService inventario){
+                         SesionCajaRepository sesiones,InventarioService inventario,CocinaEventosService eventos){
         this.repositorio=repositorio;
         this.acceso=acceso;
         this.sucursales=sucursales;
         this.sesiones=sesiones;
         this.inventario=inventario;
+        this.eventos=eventos;
     }
 
     private static void validar(boolean ok,String mensaje){
@@ -66,6 +69,11 @@ public class CocinaService {
         boolean plantillas=permisos.contains("cocina.configurar") ||
                 (permisos.contains("cocina.preparar") && permisos.contains("inventario.entradas"));
         return repositorio.estado(sucursal,permisos.contains("reportes.consultar"),plantillas);
+    }
+
+    public SseEmitter suscribirEventos(JwtUser actor,Long sucursal){
+        autorizar(actor,sucursal,"cocina.consultar");
+        return eventos.suscribir(sucursal);
     }
 
     private static String huella(String texto){
@@ -167,6 +175,7 @@ public class CocinaService {
         }
         if(accion.equals("reserva"))repositorio.actualizarDetalle("Reserva #"+despacho,op);
         if(despacho!=null)repositorio.vincularDespacho(despacho,op);
+        eventos.notificarDespuesDeCommit(sucursal,accion);
         return new Resultado(op,despacho);
     }
 
@@ -261,6 +270,7 @@ public class CocinaService {
         autorizar(actor,sucursal,"cocina.despachar");
         exigir(!piezas.isEmpty(),"Selecciona los productos de la reserva");
         asignar(sucursal,sesion,venta,consumo,nombre,canal,llevar,piezas,reserva,confirmado);
+        eventos.notificarDespuesDeCommit(sucursal,"despacho");
     }
 
     private Long asignar(Long sucursal,Long sesion,Long venta,Long consumo,String nombre,String canal,
@@ -317,6 +327,7 @@ public class CocinaService {
             }
             exigir(faltan.signum()==0,"No se pudo conciliar la devolución con cocina");
         }
+        eventos.notificarDespuesDeCommit(sucursal,"devolucion");
     }
 
     private static BigDecimal sumarTamano(List<Pieza> piezas,Pieza referencia){

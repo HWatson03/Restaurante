@@ -11,6 +11,7 @@ import { defineStore, getActivePinia } from 'pinia';
 
 import * as acceso from '#/api/restaurante/acceso';
 import { useSesionStore } from '#/store/sesion';
+import { resolverRutaInicial } from '#/utils/inicio-perfil';
 import {
   CLAVE_RESPALDO_JEFE,
   leerRespaldo,
@@ -123,7 +124,7 @@ export const useAuthStore = defineStore('auth', () => {
     const userInfo: UserInfo = {
       avatar: '',
       desc: `Sucursal #${identidad.idSucursal}`,
-      homePath: '/inicio',
+      homePath: resolverRutaInicial(identidad.permisos),
       realName: identidad.nombreUsuario,
       roles: identidad.permisos,
       token: accessStore.accessToken ?? '',
@@ -149,8 +150,8 @@ export const useAuthStore = defineStore('auth', () => {
     accessStore.setAccessToken(token.accessToken);
     accessStore.setRefreshToken(token.refreshToken);
     accessStore.setIsAccessChecked(false);
-    await fetchUserInfo(false);
-    await router.push(preferences.app.defaultHomePath);
+    const userInfo = await fetchUserInfo(false);
+    await router.push(userInfo.homePath || preferences.app.defaultHomePath);
   }
 
   /** Termina la suplantación: cierra la sesión suplantada y restaura la del jefe. */
@@ -168,8 +169,8 @@ export const useAuthStore = defineStore('auth', () => {
     accessStore.setAccessToken(renovado.accessToken);
     accessStore.setRefreshToken(renovado.refreshToken);
     accessStore.setIsAccessChecked(false);
-    await fetchUserInfo(false);
-    await router.push(preferences.app.defaultHomePath);
+    const userInfo = await fetchUserInfo(false);
+    await router.push(userInfo.homePath || preferences.app.defaultHomePath);
   }
 
   function $reset() {

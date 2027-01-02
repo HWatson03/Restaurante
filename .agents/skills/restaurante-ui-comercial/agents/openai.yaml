@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sazón UI comercial"
+  short_description: "Rediseño gastronómico de caja, acceso y gestión"
+  default_prompt: "Usa $restaurante-ui-comercial para rediseñar el punto de venta de Sazón conservando sus flujos y permisos."

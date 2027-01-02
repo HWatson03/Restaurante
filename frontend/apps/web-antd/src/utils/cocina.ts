@@ -105,3 +105,58 @@ export function disponibilidad(componentes: Componente[], filas: Existencia[], v
   const listas = capacidad(true);
   return { espera: capacidad(false) - listas, listas };
 }
+
+/**
+ * Proyecta las existencias libres de cocina descontando las piezas que ya
+ * ocupan las líneas del carrito actual. Prioriza piezas listas y de tamaño
+ * exacto antes de consumir sin clasificar o en preparación.
+ */
+export function existenciasConCarrito(
+  componentes: Componente[],
+  filas: Existencia[],
+  carrito: readonly { cantidad: number; idVariante: number }[],
+): Existencia[] {
+  if (!carrito.length || !filas.length || !componentes.length) {
+    return filas;
+  }
+
+  const copia = filas.map((f) => ({ ...f }));
+
+  const consumir = (idProducto: number, tamano: string, cantidad: number) => {
+    let restante = cantidad;
+    const prioridades: ((f: Existencia) => boolean)[] = tamano
+      ? [
+          (f) => !f.revisar && f.id_producto === idProducto && f.lista && f.tamano === tamano,
+          (f) => !f.revisar && f.id_producto === idProducto && f.lista && !f.tamano,
+          (f) => !f.revisar && f.id_producto === idProducto && !f.lista && f.tamano === tamano,
+          (f) => !f.revisar && f.id_producto === idProducto && !f.lista && !f.tamano,
+        ]
+      : [
+          (f) => !f.revisar && f.id_producto === idProducto && f.lista,
+          (f) => !f.revisar && f.id_producto === idProducto && !f.lista,
+        ];
+
+    for (const criterio of prioridades) {
+      if (restante <= 0) break;
+      for (const fila of copia) {
+        if (restante <= 0) break;
+        if (!criterio(fila) || fila.libres <= 0) continue;
+        const usado = Math.min(fila.libres, restante);
+        fila.libres -= usado;
+        restante -= usado;
+      }
+    }
+  };
+
+  for (const item of carrito) {
+    if (item.cantidad <= 0) continue;
+    const piezas = componentes.filter(
+      (c) => c.id_variante_producto === item.idVariante,
+    );
+    for (const pieza of piezas) {
+      consumir(pieza.id_producto, pieza.tamano, pieza.cantidad * item.cantidad);
+    }
+  }
+
+  return copia;
+}

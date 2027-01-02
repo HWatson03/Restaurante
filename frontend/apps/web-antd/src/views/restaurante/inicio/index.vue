@@ -1,20 +1,122 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 
-import { Tag } from 'ant-design-vue';
+import { Button, Tag } from 'ant-design-vue';
 
 import * as apiAcceso from '#/api/restaurante/acceso';
+import * as apiInv from '#/api/restaurante/inventario';
+import * as apiRep from '#/api/restaurante/reportes';
+import plato from '#/assets/plato.svg';
 import { useSesionStore } from '#/store/sesion';
-import { intentar } from '#/utils/restaurante';
+import {
+  formatearFechaHora,
+  formatearMonto,
+  hoyISO,
+  intentar,
+} from '#/utils/restaurante';
 
 defineOptions({ name: 'Inicio' });
 
 const sesion = useSesionStore();
 const sucursales = ref<apiAcceso.SucursalRespuesta[]>([]);
 const catalogo = ref<apiAcceso.PermisoVista[]>([]);
+
+const puedeReportes = computed(() => sesion.tiene('reportes.consultar'));
+const puedeInventario = computed(() => sesion.tiene('inventario.consultar'));
+const mostrarResumenGerencial = computed(
+  () => puedeReportes.value || puedeInventario.value,
+);
+
+const cargandoResumen = ref(false);
+const errorVentas = ref(false);
+const errorCajas = ref(false);
+const errorAlertas = ref(false);
+const actualizadoEn = ref<null | string>(null);
+const ventasHoy = ref<{ cantidad: number; neto: number } | null>(null);
+const cajasHoy = ref<{ conDiferencia: number; total: number } | null>(null);
+const alertasStock = ref<null | number>(null);
+let versionResumen = 0;
+
+async function cargarResumenGerencial() {
+  const idSucursal = sesion.idSucursal;
+  if (idSucursal === null || !mostrarResumenGerencial.value) {
+    ventasHoy.value = null;
+    cajasHoy.value = null;
+    alertasStock.value = null;
+    return;
+  }
+  const version = ++versionResumen;
+  const hoy = hoyISO();
+  cargandoResumen.value = true;
+  errorVentas.value = false;
+  errorCajas.value = false;
+  errorAlertas.value = false;
+
+  const [repVentas, repCajas, listaAlertas] = await Promise.all([
+    puedeReportes.value
+      ? intentar(() =>
+          apiRep.informe<apiRep.VentaDia>('ventas', {
+            desde: hoy,
+            hasta: hoy,
+            idSucursal,
+          }),
+        )
+      : Promise.resolve(undefined),
+    puedeReportes.value
+      ? intentar(() =>
+          apiRep.informe<apiRep.CajaVista>('cajas', {
+            desde: hoy,
+            hasta: hoy,
+            idSucursal,
+          }),
+        )
+      : Promise.resolve(undefined),
+    puedeInventario.value
+      ? intentar(() => apiInv.listarAlertas(idSucursal))
+      : Promise.resolve(undefined),
+  ]);
+
+  if (version !== versionResumen || idSucursal !== sesion.idSucursal) return;
+
+  if (puedeReportes.value) {
+    if (repVentas) {
+      ventasHoy.value = {
+        cantidad: repVentas.filas.reduce((s, f) => s + Number(f.cantidadVentas ?? 0), 0),
+        neto: repVentas.filas.reduce((s, f) => s + Number(f.ventasNetas ?? 0), 0),
+      };
+    } else {
+      errorVentas.value = true;
+      ventasHoy.value = null;
+    }
+
+    if (repCajas) {
+      cajasHoy.value = {
+        conDiferencia: repCajas.filas.filter(
+          (f) => f.diferencia !== null && Number(f.diferencia) !== 0,
+        ).length,
+        total: repCajas.filas.length,
+      };
+    } else {
+      errorCajas.value = true;
+      cajasHoy.value = null;
+    }
+  }
+
+  if (puedeInventario.value) {
+    if (listaAlertas) {
+      alertasStock.value = listaAlertas.length;
+    } else {
+      errorAlertas.value = true;
+      alertasStock.value = null;
+    }
+  }
+
+  actualizadoEn.value = new Date().toISOString();
+  cargandoResumen.value = false;
+}
 
 const nombreSucursal = computed(
   () =>
@@ -33,6 +135,13 @@ const accesosOperacion = computed(() => [
     icono: 'lucide:shopping-cart',
     ruta: '/ventas',
     permisos: ['ventas.consultar'],
+  },
+  {
+    titulo: 'Cocina y despacho',
+    descripcion: 'Controla tandas, existencias preparadas y pedidos pendientes.',
+    icono: 'lucide:chef-hat',
+    ruta: '/cocina',
+    permisos: ['cocina.consultar'],
   },
   {
     titulo: 'Revisar caja y gastos',
@@ -110,43 +219,146 @@ const permisosPorModulo = computed(() => {
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 });
 
-onMounted(async () => {
+async function cargarDatosInicio() {
   if (sesion.tiene('sucursales.administrar')) {
     sucursales.value = (await intentar(apiAcceso.listarSucursales)) ?? [];
   }
   if (sesion.tiene('roles.administrar')) {
     catalogo.value = (await intentar(apiAcceso.catalogoPermisos)) ?? [];
   }
+  void cargarResumenGerencial();
+}
+
+watch(
+  () => sesion.idSucursal,
+  () => {
+    void cargarResumenGerencial();
+  },
+);
+
+onMounted(() => {
+  void cargarDatosInicio();
 });
 </script>
 
 <template>
   <div class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-    <header class="rounded-xl border border-border bg-card p-5 sm:p-6">
-      <h1 class="break-words text-2xl font-semibold text-foreground">
+    <header class="bienvenida">
+      <img :src="plato" alt="" />
+      <div class="sucursal">
+        <IconifyIcon icon="lucide:store" aria-hidden="true" />
+        {{ nombreSucursal }}
+      </div>
+      <h1 class="break-words">
         {{
           sesion.identidad?.nombreUsuario
             ? `Bienvenido, ${sesion.identidad.nombreUsuario}`
             : 'Bienvenido'
         }}
       </h1>
-      <p class="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-        <IconifyIcon
-          aria-hidden="true"
-          class="size-4 shrink-0"
-          icon="lucide:store"
-        />
-        <span>Sucursal activa: {{ nombreSucursal }}</span>
-      </p>
+      <RouterLink
+        v-if="operacionVisible[0]"
+        :to="operacionVisible[0].ruta"
+        class="atajo"
+      >
+        {{ operacionVisible[0].titulo }}
+        <IconifyIcon icon="lucide:arrow-up-right" aria-hidden="true" />
+      </RouterLink>
     </header>
 
-    <section v-if="operacionVisible.length" aria-labelledby="inicio-operacion">
+    <section
+      v-if="mostrarResumenGerencial"
+      aria-labelledby="inicio-indicadores"
+      class="space-y-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="inicio-indicadores" class="text-lg font-semibold">
+            Resumen del día · {{ nombreSucursal }}
+          </h2>
+          <p v-if="actualizadoEn" class="text-xs text-muted-foreground">
+            Actualizado: {{ formatearFechaHora(actualizadoEn) }}
+          </p>
+        </div>
+        <Button
+          size="small"
+          :loading="cargandoResumen"
+          @click="cargarResumenGerencial"
+        >
+          Actualizar indicadores
+        </Button>
+      </div>
+      <div class="indicadores-inicio grid gap-4">
+        <RouterLink
+          v-if="puedeReportes"
+          to="/reportes"
+          class="tarjeta-indicador"
+        >
+          <span class="text-xs font-medium text-muted-foreground">Ventas netas hoy</span>
+          <strong class="text-2xl font-bold">
+            <template v-if="cargandoResumen && !ventasHoy">Cargando…</template>
+            <template v-else-if="errorVentas">Sin datos</template>
+            <template v-else>{{ formatearMonto(ventasHoy?.neto ?? 0) }}</template>
+          </strong>
+          <span class="text-xs text-muted-foreground">
+            <template v-if="errorVentas">No se pudo consultar el reporte.</template>
+            <template v-else-if="ventasHoy">{{ ventasHoy.cantidad }} ventas · Ver reporte</template>
+            <template v-else>Consultando jornada actual…</template>
+          </span>
+        </RouterLink>
+
+        <RouterLink
+          v-if="puedeReportes"
+          to="/reportes"
+          class="tarjeta-indicador"
+        >
+          <span class="text-xs font-medium text-muted-foreground">Turnos de caja hoy</span>
+          <strong class="text-2xl font-bold">
+            <template v-if="cargandoResumen && !cajasHoy">Cargando…</template>
+            <template v-else-if="errorCajas">Sin datos</template>
+            <template v-else>{{ cajasHoy?.total ?? 0 }}</template>
+          </strong>
+          <span class="text-xs text-muted-foreground">
+            <template v-if="errorCajas">No se pudo consultar cierres.</template>
+            <template v-else-if="cajasHoy">
+              {{
+                cajasHoy.conDiferencia
+                  ? `${cajasHoy.conDiferencia} con diferencia · Revisar`
+                  : 'Sin diferencias registradas'
+              }}
+            </template>
+            <template v-else>Consultando turnos…</template>
+          </span>
+        </RouterLink>
+
+        <RouterLink
+          v-if="puedeInventario"
+          to="/inventario"
+          class="tarjeta-indicador"
+        >
+          <span class="text-xs font-medium text-muted-foreground">Alertas de inventario</span>
+          <strong class="text-2xl font-bold">
+            <template v-if="cargandoResumen && alertasStock === null">Cargando…</template>
+            <template v-else-if="errorAlertas">Sin datos</template>
+            <template v-else>{{ alertasStock ?? 0 }}</template>
+          </strong>
+          <span class="text-xs text-muted-foreground">
+            <template v-if="errorAlertas">No se pudieron cargar alertas.</template>
+            <template v-else-if="alertasStock === 0">Sin alertas activas</template>
+            <template v-else-if="alertasStock !== null">Revisar stock y vencimientos</template>
+            <template v-else>Consultando inventario…</template>
+          </span>
+        </RouterLink>
+      </div>
+    </section>
+
+    <section v-if="operacionVisible.length > 1" aria-labelledby="inicio-operacion">
       <h2 id="inicio-operacion" class="mb-3 text-lg font-semibold">
         Operación diaria
       </h2>
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="acciones grid gap-4">
         <RouterLink
-          v-for="acceso in operacionVisible"
+          v-for="acceso in operacionVisible.slice(1)"
           :key="acceso.ruta"
           :to="acceso.ruta"
           class="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-foreground transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-5"
@@ -181,7 +393,7 @@ onMounted(async () => {
       <h2 id="inicio-gestion" class="mb-3 text-lg font-semibold">
         Gestión y consultas
       </h2>
-      <div class="grid gap-3 sm:grid-cols-2">
+      <div class="acciones grid gap-3">
         <RouterLink
           v-for="acceso in otrosVisibles"
           :key="acceso.ruta"
@@ -249,3 +461,105 @@ onMounted(async () => {
     </details>
   </div>
 </template>
+
+<style scoped>
+.bienvenida {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(24px, 4vw, 48px);
+  padding-right: 35%;
+  border-radius: 24px;
+  background: radial-gradient(circle at 90% 50%, var(--sistema-color), var(--sistema-fondo) 46%, #161616);
+  color: white;
+}
+
+.bienvenida img {
+  position: absolute;
+  top: 50%;
+  right: -2%;
+  width: 38%;
+  max-height: 125%;
+  transform: translateY(-50%) rotate(-12deg);
+  pointer-events: none;
+}
+
+.sucursal,
+.atajo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+
+.sucursal {
+  color: hsl(0 0% 100% / 90%);
+  overflow-wrap: anywhere;
+}
+
+.bienvenida h1 {
+  margin: 10px 0 0;
+  color: inherit;
+  font-size: clamp(26px, 3.6vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+}
+
+.atajo {
+  margin-top: 22px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--sistema-color);
+  color: var(--sistema-contraste);
+}
+
+.atajo:hover {
+  background: var(--sistema-hover);
+}
+
+.atajo:focus-visible {
+  outline-color: white;
+}
+
+.acciones {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.indicadores-inicio {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.tarjeta-indicador {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: var(--sistema-sombra);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s;
+}
+
+.tarjeta-indicador:hover {
+  border-color: hsl(var(--primary));
+}
+
+.acciones a {
+  min-height: 72px;
+  border-radius: 16px;
+  box-shadow: var(--sistema-sombra);
+}
+
+@media (max-width: 600px) {
+  .bienvenida {
+    padding: 22px;
+  }
+
+  .bienvenida img {
+    display: none;
+  }
+}
+</style>

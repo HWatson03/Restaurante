@@ -14,6 +14,7 @@ import {
 } from 'ant-design-vue';
 
 import * as rep from '#/api/restaurante/reportes';
+import EncabezadoOperacion from '#/components/encabezado-operacion.vue';
 import { useSesionStore } from '#/store/sesion';
 import {
   descargarBlob,
@@ -212,7 +213,12 @@ onMounted(() => {
 
 <template>
   <div class="min-w-0 space-y-4">
-    <Card title="Reportes">
+    <EncabezadoOperacion
+      titulo="Reportes"
+      icono="lucide:chart-no-axes-combined"
+      detalle="Elige qué consultar y ajusta el período del informe."
+    />
+    <Card>
       <div class="space-y-3">
         <div class="overflow-x-auto">
           <Segmented

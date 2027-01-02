@@ -3,6 +3,9 @@ import {
   definePreferencesExtension,
 } from '@vben/preferences';
 
+import marca from '#/assets/sistema.svg';
+import { nombreSistema } from '#/nombre-sistema';
+
 interface WebAntdPreferencesExtension {
   defaultTableSize: number;
   enableFormFullscreen: boolean;
@@ -18,7 +21,7 @@ interface WebAntdPreferencesExtension {
 export const overridesPreferences = defineOverridesPreferences({
   // overrides
   app: {
-    name: import.meta.env.VITE_APP_TITLE,
+    name: nombreSistema,
     // Rutas y menús se declaran en `src/router/routes/modules`, filtrados por
     // los permisos efectivos de la sucursal activa (`/api/v1/acceso/yo`).
     accessMode: 'frontend',
@@ -30,8 +33,18 @@ export const overridesPreferences = defineOverridesPreferences({
     // de puntaje del jurado): va en la barra superior.
     preferencesButtonPosition: 'header',
   },
+  logo: {
+    source: marca,
+    sourceDark: marca,
+  },
+  theme: {
+    builtinType: 'orange',
+    colorPrimary: 'hsl(18 89% 40%)',
+    mode: 'light',
+    radius: '0.75',
+  },
   copyright: {
-    companyName: 'Restaurante',
+    companyName: nombreSistema,
     companySiteLink: '',
     date: '2026',
     enable: true,

@@ -7,6 +7,7 @@ import { RouterLink } from 'vue-router';
 import { AuthenticationLogin, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
+import { nombreSistema } from '#/nombre-sistema';
 import { useAuthStore } from '#/store';
 
 defineOptions({ name: 'Login' });
@@ -60,6 +61,9 @@ const formSchema = computed((): VbenFormSchema[] => {
 <template>
   <div class="w-full">
     <AuthenticationLogin
+      :title="`¡Bienvenido a ${nombreSistema}!`"
+      submit-button-text="Ingresar"
+      sub-title="Ingresa con tu cuenta para comenzar el turno."
       :form-schema="formSchema"
       :loading="authStore.loginLoading"
       :show-code-login="false"

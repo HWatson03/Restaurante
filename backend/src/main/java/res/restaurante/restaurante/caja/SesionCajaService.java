@@ -27,6 +27,8 @@ class SesionCajaService {
 
     void autorizar(JwtUser actor,Long branch,String permission){if(branch==null||branch<=0)invalido("Sucursal inválida");sucursales.findByIdSucursalAndActivaTrue(branch).orElseThrow(()->noEncontrado("Sucursal inexistente o inactiva"));if(!permite(actor,branch,permission))prohibido();}
 
+    void autorizarAlguno(JwtUser actor,Long branch,String... permissions){if(branch==null||branch<=0)invalido("Sucursal inválida");sucursales.findByIdSucursalAndActivaTrue(branch).orElseThrow(()->noEncontrado("Sucursal inexistente o inactiva"));var efectivos=acceso.permisos(actor.userId(),branch);for(String p:permissions)if(efectivos.contains(p))return;prohibido();}
+
     boolean permite(JwtUser actor,Long branch,String permission){return acceso.permisos(actor.userId(),branch).contains(permission);}
 
     void dinero(BigDecimal amount,boolean positive){CajaService.validarDinero(amount,positive);}

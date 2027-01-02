@@ -51,13 +51,13 @@ class SucursalService {
         return sucursales.findAllByActivaTrueOrderByNombreAsc();
     }
 
-    List<AccesoController.AsignacionSucursalVista> asignacionesDeUsuario(JwtUser actor, Long idUsuario) {
+    List<AccesoDto.AsignacionSucursalVista> asignacionesDeUsuario(JwtUser actor, Long idUsuario) {
         autorizacionAdministrativaService.exigir(actor, "sucursales.administrar");
         usuarios.findById(idUsuario).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         List<Object[]> asignaciones = autorizacionAdministrativaService.administradorGlobal(actor) ? datosAcceso.asignacionesDeUsuario(idUsuario)
                 : datosAcceso.asignacionesDeUsuarioEnSucursal(idUsuario, actor.branchId());
         return asignaciones.stream().map(fila ->
-                new AccesoController.AsignacionSucursalVista(((Number) fila[0]).longValue(), (String) fila[1],
+                new AccesoDto.AsignacionSucursalVista(((Number) fila[0]).longValue(), (String) fila[1],
                         ((Number) fila[2]).longValue(), (String) fila[3], (Boolean) fila[4], (Boolean) fila[5])).toList();
     }
 

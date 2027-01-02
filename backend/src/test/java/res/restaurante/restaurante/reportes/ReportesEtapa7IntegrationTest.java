@@ -63,10 +63,11 @@ class ReportesEtapa7IntegrationTest {
         assertEquals(0,new BigDecimal("10.00").compareTo(reportes.cajas(f.actor(),filter).filas().getFirst().devoluciones()));
 
         Authentication auth=new UsernamePasswordAuthenticationToken(f.actor(),null,List.of());
-        var pdf=controller.pdf(auth,"ventas",f.branch(),LocalDate.now(),LocalDate.now(),session.idSesion(),f.actor().userId());
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        var pdf=controller.pdf("ventas",f.branch(),LocalDate.now(),LocalDate.now(),session.idSesion(),f.actor().userId());
         assertEquals("application/pdf",pdf.getHeaders().getContentType().toString());
         assertTrue(new String(pdf.getBody(),0,4).startsWith("%PDF"));
-        var xlsx=controller.xlsx(auth,"ventas",f.branch(),LocalDate.now(),LocalDate.now(),session.idSesion(),f.actor().userId());
+        var xlsx=controller.xlsx("ventas",f.branch(),LocalDate.now(),LocalDate.now(),session.idSesion(),f.actor().userId());
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",xlsx.getHeaders().getContentType().toString());
         assertEquals('P',xlsx.getBody()[0]);assertEquals('K',xlsx.getBody()[1]);
         var template=controller.plantillaImportacion();assertEquals('P',template.getBody()[0]);assertEquals('K',template.getBody()[1]);

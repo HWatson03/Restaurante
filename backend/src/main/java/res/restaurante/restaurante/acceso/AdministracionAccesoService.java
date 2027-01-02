@@ -93,7 +93,7 @@ public class AdministracionAccesoService {
     }
 
     @Transactional(readOnly = true)
-    public List<AccesoController.AsignacionSucursalVista> asignacionesDeUsuario(JwtUser actor, Long idUsuario) {
+    public List<AccesoDto.AsignacionSucursalVista> asignacionesDeUsuario(JwtUser actor, Long idUsuario) {
         return sucursalService.asignacionesDeUsuario(actor, idUsuario);
     }
 
@@ -103,14 +103,14 @@ public class AdministracionAccesoService {
     }
 
     @Transactional(readOnly = true)
-    public List<AccesoController.PermisoVista> catalogoPermisos(JwtUser actor) {
+    public List<AccesoDto.PermisoVista> catalogoPermisos(JwtUser actor) {
         autorizacionAdministrativaService.exigir(actor, "roles.administrar");
-        return datosAcceso.catalogoPermisosCompleto().stream().map(fila -> new AccesoController.PermisoVista(
+        return datosAcceso.catalogoPermisosCompleto().stream().map(fila -> new AccesoDto.PermisoVista(
                 (String) fila[0], (String) fila[1], (String) fila[2], (String) fila[3])).toList();
     }
 
     @Transactional(readOnly = true)
-    public AccesoController.DetallePermisosUsuario detallePermisosUsuario(JwtUser actor, Long idUsuario, Long idSucursal) {
+    public AccesoDto.DetallePermisosUsuario detallePermisosUsuario(JwtUser actor, Long idUsuario, Long idSucursal) {
         autorizacionAdministrativaService.exigirEnSucursal(actor, idSucursal, "usuarios.consultar");
         Object[] asignacion = datosAcceso.detalleAsignacion(idUsuario, idSucursal).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Asignación no encontrada"));
@@ -122,17 +122,17 @@ public class AdministracionAccesoService {
         java.util.Map<String, String> excepciones = datosAcceso.excepcionesVigentes(idAsignacion).stream()
                 .collect(java.util.stream.Collectors.toMap(fila -> (String) fila[0], fila -> (String) fila[1]));
         Set<String> efectivos = acceso.permisos(idUsuario, idSucursal);
-        List<AccesoController.PermisoEfectivoVista> detalles = datosAcceso.catalogoPermisosCompleto().stream().map(fila -> {
+        List<AccesoDto.PermisoEfectivoVista> detalles = datosAcceso.catalogoPermisosCompleto().stream().map(fila -> {
             String codigo = (String) fila[2];
             String efecto = excepciones.get(codigo);
             boolean permisoRol = delRol.contains(codigo);
             boolean efectivo = efectivos.contains(codigo);
             String origen = "PERMITIR".equals(efecto) || "DENEGAR".equals(efecto) ? "EXCEPCION"
                     : permisoRol ? "ROL" : "NINGUNO";
-            return new AccesoController.PermisoEfectivoVista((String) fila[0], (String) fila[1], codigo,
+            return new AccesoDto.PermisoEfectivoVista((String) fila[0], (String) fila[1], codigo,
                     (String) fila[3], permisoRol, efecto, efectivo, origen);
         }).toList();
-        return new AccesoController.DetallePermisosUsuario(idUsuario, idSucursal, idRol, nombreRol, detalles);
+        return new AccesoDto.DetallePermisosUsuario(idUsuario, idSucursal, idRol, nombreRol, detalles);
     }
 
     @Transactional

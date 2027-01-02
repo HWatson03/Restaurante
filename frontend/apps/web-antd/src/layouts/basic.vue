@@ -23,6 +23,7 @@ import {
 } from '@vben/stores';
 
 import { $t } from '#/locales';
+import { nombreSistema } from '#/nombre-sistema';
 import { useAuthStore } from '#/store';
 import { useSesionStore } from '#/store/sesion';
 import LoginForm from '#/views/_core/authentication/login.vue';
@@ -40,7 +41,7 @@ const contextoSesion = computed(
   () => `${sesion.identidad?.idUsuario ?? ''}:${sesion.idSucursal ?? ''}`,
 );
 const contenidoConMargen = computed(() =>
-  /^\/(administracion|caja|catalogo|inventario|reportes|ventas)(\/|$)/i.test(
+  /^\/(administracion|caja|catalogo|cocina|inventario|reportes|ventas)(\/|$)/i.test(
     route.path,
   ),
 );
@@ -49,6 +50,7 @@ watch(contextoSesion, () => tabbar.visitHistory.clear());
 
 const destinosVolver: Record<string, string> = {
   Caja: 'a caja y gastos',
+  Cocina: 'a cocina',
   Inicio: 'al inicio',
   Inventario: 'al inventario',
   Reportes: 'a reportes',
@@ -188,9 +190,13 @@ watch(
 <template>
   <BasicLayout
     :key="contextoSesion"
+    class="panel-sistema"
     :class="{ 'restaurante-con-margen': contenidoConMargen }"
     @clear-preferences-and-logout="handleLogout"
   >
+    <template #logo-text>
+      <span class="marca-sistema">{{ nombreSistema }}</span>
+    </template>
     <template #sidebar-tools="{ compact, sidebar }">
       <GlobalSearch
         v-if="preferences.widget.globalSearch"
@@ -256,5 +262,18 @@ watch(
 /* El contenedor de RouterView queda debajo de la barra de pestañas de Vben. */
 .restaurante-con-margen :deep(#__vben_main_content > .relative.h-full) {
   padding: clamp(0.75rem, 2.4vw, 2rem);
+}
+
+.marca-sistema {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.055em;
+}
+
+.panel-sistema :deep(.vben-menu-item.is-active) {
+  background: var(--sistema-suave);
+  color: var(--sistema-acento);
+  font-weight: 700;
+  box-shadow: inset 4px 0 var(--sistema-color);
 }
 </style>

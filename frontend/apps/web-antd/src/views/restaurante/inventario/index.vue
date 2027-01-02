@@ -25,6 +25,7 @@ import {
 
 import * as api from '#/api/restaurante/catalogo';
 import * as inv from '#/api/restaurante/inventario';
+import EncabezadoOperacion from '#/components/encabezado-operacion.vue';
 import { useSesionStore } from '#/store/sesion';
 import { iconoProducto } from '#/utils/iconos-producto';
 import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
@@ -677,7 +678,39 @@ const columnasAlertas: TableColumnsType<inv.Alerta> = [
   { key: 'tipo', title: 'Alerta', width: 160 },
   { dataIndex: 'mensaje', key: 'mensaje', title: 'Detalle' },
   { key: 'vence', title: 'Vencimiento', width: 130 },
+  { key: 'acciones', title: 'Acciones', width: 180 },
 ];
+
+async function atenderAlerta(alerta: inv.Alerta, evento: MouseEvent) {
+  if (enviando.value || modalAbierto.value) return;
+  const sucursal = sesion.idSucursal;
+  const articulo = articulos.value.find(
+    (a) => a.idProducto === alerta.idProducto,
+  );
+  if (!articulo) return;
+  const disparador = evento.currentTarget;
+  if (idProducto.value === articulo.idProducto) void cargarStock();
+  idProducto.value = articulo.idProducto;
+  await nextTick();
+  if (
+    sesion.idSucursal !== sucursal ||
+    idProducto.value !== articulo.idProducto ||
+    !pestanaActiva.value
+  ) {
+    return;
+  }
+  const sugerida: null | Operacion =
+    alerta.tipo.includes('VENC') && puedeMermas.value
+      ? 'merma'
+      : puedeEntradas.value
+        ? 'entrada'
+        : puedeAjustes.value
+          ? 'ajuste'
+          : null;
+  if (sugerida) operacion.value = sugerida;
+  abrirGestionInventario();
+  if (disparador instanceof HTMLElement) disparadorModal = disparador;
+}
 
 /* ---------- Conteo físico ---------- */
 
@@ -849,6 +882,11 @@ onMounted(() => {
 
 <template>
   <Space direction="vertical" :size="16" style="width: 100%">
+    <EncabezadoOperacion
+      titulo="Inventario"
+      icono="lucide:boxes"
+      detalle="Control de existencias, movimientos y reposición."
+    />
     <div class="navegacion-inventario" role="group" aria-label="Secciones de inventario">
       <Button
         v-for="opcion in SECCIONES"
@@ -955,10 +993,19 @@ onMounted(() => {
     </Card>
 
     <Card v-else-if="seccion === 'alertas'" title="Alertas de inventario">
+      <template #extra>
+        <Space>
+          <Button v-if="puedeEntradas" type="primary" size="small" @click="abrirRecepcion">
+            Ir a recepciones
+          </Button>
+          <Button size="small" @click="cargarAlertas">Actualizar</Button>
+        </Space>
+      </template>
       <Table
         :columns="columnasAlertas"
         :data-source="alertas"
         :pagination="false"
+        :scroll="{ x: 640 }"
         row-key="idProducto"
         size="middle"
       >
@@ -970,6 +1017,17 @@ onMounted(() => {
           </template>
           <template v-else-if="column.key === 'vence'">
             {{ record.fechaVencimiento ?? '—' }}
+          </template>
+          <template v-else-if="column.key === 'acciones'">
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              :disabled="enviando"
+              @click="atenderAlerta(record as inv.Alerta, $event)"
+            >
+              {{ record.tipo.includes('VENC') && puedeMermas ? 'Registrar merma' : puedeEntradas ? 'Reponer / gestionar' : 'Gestionar' }}
+            </Button>
           </template>
         </template>
       </Table>
@@ -1146,7 +1204,7 @@ onMounted(() => {
     </Modal>
 
     <Modal
-      :open="pestanaActiva && seccion === 'stock' && modalAbierto"
+      :open="pestanaActiva && (seccion === 'stock' || seccion === 'alertas') && modalAbierto"
       :after-close="alCerrarModal"
       :closable="false"
       :keyboard="!enviando"

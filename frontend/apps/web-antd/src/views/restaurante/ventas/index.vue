@@ -4,6 +4,7 @@ import type { TableColumnsType } from 'ant-design-vue';
 import type { EstadoCocina, Pendiente } from '#/api/restaurante/cocina';
 
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 
@@ -12,6 +13,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Drawer,
   Input,
   InputNumber,
   Popover,
@@ -20,11 +22,13 @@ import {
   Tag,
 } from 'ant-design-vue';
 
+import * as apiCaja from '#/api/restaurante/caja';
 import * as api from '#/api/restaurante/catalogo';
 import { estadoCocina, registrarCocina } from '#/api/restaurante/cocina';
+import { suscribirEventosCocina } from '#/api/restaurante/cocina-eventos';
 import * as ventas from '#/api/restaurante/ventas';
 import { useSesionStore } from '#/store/sesion';
-import { disponibilidad } from '#/utils/cocina';
+import { disponibilidad, existenciasConCarrito, resumirExistencias } from '#/utils/cocina';
 import { nuevaClaveIdempotencia } from '#/utils/idempotencia';
 import { notificarApi, notificarExito } from '#/utils/notificaciones-api';
 import { paginasSiguientes } from '#/utils/paginacion';
@@ -37,18 +41,64 @@ import {
 } from '#/utils/restaurante';
 import { calcularCobro } from '#/utils/venta';
 
+import DialogoAbrirCaja from '../caja/DialogoAbrirCaja.vue';
+import DialogoRegistrarGasto from '../caja/DialogoRegistrarGasto.vue';
+
 import CartaVenta from './CartaVenta.vue';
 import CocinaViva from './CocinaViva.vue';
 import DialogoVentas from './DialogoVentas.vue';
 
 defineOptions({ name: 'Ventas' });
 
+const router = useRouter();
 const pestanaActiva = usePestanaActiva();
 
 const sesion = useSesionStore();
 const puedeCobrar = computed(() => sesion.tiene('ventas.cobrar'));
 const puedeDevolver = computed(() => sesion.tiene('ventas.devolver'));
 const puedeConsumo = computed(() => sesion.tiene('ventas.cobrar'));
+const puedeEditarMenu = computed(() => sesion.tiene('menu.editar'));
+const puedeVerTurnoCaja = computed(() =>
+  sesion.tieneAlguno([
+    'gastos.consultar',
+    'caja.abrir',
+    'caja.cerrar',
+    'ventas.cobrar',
+  ]),
+);
+const puedeAbrirCaja = computed(() => sesion.tiene('caja.abrir'));
+const puedeRegistrarGasto = computed(() => sesion.tiene('gastos.registrar'));
+
+const turnoCaja = ref<apiCaja.Turno | null>(null);
+const cargandoTurnoCaja = ref(false);
+const modalAbrirCaja = ref(false);
+const modalGastoCaja = ref(false);
+let versionTurnoCaja = 0;
+
+const sesionCajaAbierta = computed(() => turnoCaja.value?.sesionAbierta ?? null);
+const esMiCaja = computed(
+  () =>
+    !!sesionCajaAbierta.value &&
+    sesionCajaAbierta.value.idResponsable !== null &&
+    sesionCajaAbierta.value.idResponsable === sesion.identidad?.idUsuario,
+);
+const disponibleCaja = computed(
+  () => sesionCajaAbierta.value?.efectivoEsperado ?? 0,
+);
+
+async function cargarTurnoCaja() {
+  const id = sesion.idSucursal;
+  if (id === null || !puedeVerTurnoCaja.value) {
+    turnoCaja.value = null;
+    return;
+  }
+  const version = ++versionTurnoCaja;
+  cargandoTurnoCaja.value = true;
+  const datos = await intentar(() => apiCaja.obtenerTurno(id));
+  if (id !== sesion.idSucursal || version !== versionTurnoCaja) return;
+  turnoCaja.value = datos ?? null;
+  cargandoTurnoCaja.value = false;
+}
 function avisar(mensaje: string) {
   notificarApi({ clave: 'ventas-revision', mensaje, tipo: 'warning', titulo: 'Revisa los datos' });
 }
@@ -62,9 +112,18 @@ function alCerrarDialogo() {
 }
 
 
-type Seccion = 'cocina' | 'consulta' | 'consumo' | 'pendientes' | 'pos';
-const seccion = ref<Seccion>('pos');
+type PanelSecundario = 'cocina' | 'consulta' | 'consumo' | 'pendientes';
+const panelAbierto = ref<null | PanelSecundario>(null);
+const panelesMontados = reactive<Record<PanelSecundario, boolean>>({
+  cocina: false,
+  consulta: false,
+  consumo: false,
+  pendientes: false,
+});
+const cuerpoPanel = ref<HTMLElement>();
+let disparadorPanel: HTMLElement | undefined;
 const cocina = ref<EstadoCocina>();
+const cocinaEnVivo = ref(false);
 const desactualizada = ref(false);
 const actualizandoCocina = ref(false);
 const ultimaConsultaCocina = ref<null | number>(null);
@@ -75,18 +134,78 @@ const tamanoConfirmado = ref(false);
 const reserva = ref<Pendiente[]>([]);
 const accesoCocina = computed(() => sesion.tiene('cocina.consultar'));
 const cuenta = computed(() => new Set(cocina.value?.pendientes.map(p => p.id_despacho)).size);
-const SECCIONES = computed<{ icon: string; label: string; value: Seccion }[]>(() => [
-  { icon: 'lucide:shopping-cart', label: 'Nueva venta', value: 'pos' },
-  ...(accesoCocina.value ? [
-    { icon: 'lucide:clipboard-list', label: 'Pendientes', value: 'pendientes' as const },
-    { icon: 'lucide:chef-hat', label: 'Cocina en vivo', value: 'cocina' as const },
-  ] : []),
-  { icon: 'lucide:history', label: 'Historial', value: 'consulta' },
-  ...(puedeConsumo.value ? [{ icon: 'lucide:utensils', label: 'Consumo interno', value: 'consumo' as const }] : []),
-]);
+const resumenCocina = computed(() => resumirExistencias(cocina.value?.existencias ?? []));
+const tieneTandasCocina = computed(() => (cocina.value?.existencias.length ?? 0) > 0);
+const panelOcupado = computed(() => operandoPedido.value || devolviendo.value);
+const tieneBorradorConsumo = computed(() => Boolean(consumo.idProducto || consumo.motivo.trim()));
+const tieneBorradorDevolucion = computed(() =>
+  mostrarDevolucion.value &&
+  (Boolean(devolucion.motivo.trim()) ||
+    Object.values(devolucion.cantidades).some((v) => Number(v ?? 0) > 0)),
+);
+const tituloPanel = computed(() => {
+  switch (panelAbierto.value) {
+    case 'cocina': return 'Cocina en vivo';
+    case 'consulta': return 'Historial · Ventas del turno';
+    case 'consumo': return 'Registrar consumo interno';
+    case 'pendientes': return `Pedidos pendientes (${cuenta.value})`;
+    default: return '';
+  }
+});
+const subtituloPanel = computed(() => {
+  switch (panelAbierto.value) {
+    case 'cocina': return 'Gestiona tandas y existencias sin perder tu pedido actual.';
+    case 'consulta': return 'Consulta ventas, corrige pagos, imprime comprobantes o registra devoluciones.';
+    case 'consumo': return 'Salida de productos sin ingreso de dinero. Tus datos se conservan si cierras el panel.';
+    case 'pendientes': return 'Retoma reservas o entrega pedidos listos manteniendo tu carta intacta.';
+    default: return '';
+  }
+});
+
+function enfocarPanel() {
+  void nextTick(() => {
+    const contenedor = cuerpoPanel.value?.querySelector<HTMLElement>('[data-panel-activo="true"]');
+    contenedor?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), button:not(:disabled)')?.focus({ preventScroll: true });
+  });
+}
+function abrirPanel(panel: PanelSecundario) {
+  if (panelOcupado.value) return;
+  if (panelAbierto.value === null) {
+    disparadorPanel = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  }
+  panelesMontados[panel] = true;
+  panelAbierto.value = panel;
+  enfocarPanel();
+  if (panel === 'consulta') {
+    void cargarTurno();
+  } else if ((panel === 'cocina' || panel === 'pendientes') && accesoCocina.value) {
+    void actualizarCocina();
+  }
+}
+function cerrarPanel() {
+  if (panelOcupado.value) return;
+  panelAbierto.value = null;
+}
+function alCambiarAperturaPanel(abierto: boolean) {
+  if (abierto) {
+    enfocarPanel();
+  } else if (disparadorPanel?.isConnected) {
+    disparadorPanel.focus({ preventScroll: true });
+  }
+}
+function irACocinaCompleta() {
+  if (panelOcupado.value) return;
+  panelAbierto.value = null;
+  void router.push('/cocina');
+}
+function actualizarEstadoRapido() {
+  void cargarTurnoCaja();
+  if (accesoCocina.value) void actualizarCocina();
+}
 
 let consulta = 0;
 let reloj: number | undefined;
+let detenerSse: (() => void) | null = null;
 async function actualizarCocina() {
   const id = sesion.idSucursal;
   if (!accesoCocina.value || id === null) return;
@@ -104,26 +223,53 @@ async function actualizarCocina() {
     if (orden === consulta) actualizandoCocina.value = false;
   }
 }
+function conectarSseCocina() {
+  detenerSse?.();
+  detenerSse = null;
+  cocinaEnVivo.value = false;
+  const id = sesion.idSucursal;
+  if (!accesoCocina.value || id === null) return;
+  detenerSse = suscribirEventosCocina(id, {
+    alCambiar: () => {
+      if (id === sesion.idSucursal) void actualizarCocina();
+    },
+    alEstado: (conectado) => {
+      if (id === sesion.idSucursal) cocinaEnVivo.value = conectado;
+    },
+  });
+}
 function iniciarActualizacion() {
   if (reloj !== undefined) return;
   void actualizarCocina();
+  conectarSseCocina();
   reloj = window.setInterval(() => {
-    if (!document.hidden) void actualizarCocina();
-  }, 15_000);
+    if (!document.hidden && !cocinaEnVivo.value) void actualizarCocina();
+  }, 30_000);
 }
 function pausar() {
   window.clearInterval(reloj);
   reloj = undefined;
+  detenerSse?.();
+  detenerSse = null;
+  cocinaEnVivo.value = false;
 }
-onActivated(iniciarActualizacion);
+onActivated(() => {
+  iniciarActualizacion();
+  void cargarTurnoCaja();
+});
 onDeactivated(pausar);
 onUnmounted(pausar);
 const saldos = computed(() => {
   const datos = cocina.value;
   const mapa = new Map<number, string>();
   if (datos) {
+    const existenciasProyectadas = existenciasConCarrito(
+      datos.composicion,
+      datos.existencias,
+      reserva.value.length ? [] : carrito.value,
+    );
     for (const id of new Set(datos.composicion.map(c => c.id_variante_producto))) {
-      const saldo = disponibilidad(datos.composicion, datos.existencias, id);
+      const saldo = disponibilidad(datos.composicion, existenciasProyectadas, id);
       if (!saldo) continue;
       mapa.set(id, saldo.listas + saldo.espera === 0 ? 'Sin piezas libres' :
         `${saldo.listas} listas · ${saldo.espera} en espera`);
@@ -135,17 +281,33 @@ const necesitaConfirmar = computed(() => carrito.value.some(i =>
   cocina.value?.composicion.some(c => c.id_variante_producto === i.idVariante &&
     cocina.value?.existencias.some(e => e.id_producto === c.id_producto && !e.lista && !e.tamano)),
 ));
-function retomar(lineas: Pendiente[]) {
-  if (carrito.value.length || reserva.value.length) {
-    avisar('Termina el pedido actual o pulsa Nueva venta antes de abrir la reserva.');
-    return;
-  }
+const reservaEnEspera = ref<null | Pendiente[]>(null);
+function aplicarReserva(lineas: Pendiente[]) {
   const datos = lineas[0]!;
   reserva.value = lineas;
   nombreReferencia.value = datos.nombre_referencia;
   canal.value = datos.canal;
   paraLlevar.value = datos.para_llevar;
-  seccion.value = 'pos';
+  panelAbierto.value = null;
+}
+function retomar(lineas: Pendiente[]) {
+  if (carrito.value.length || reserva.value.length) {
+    panelAbierto.value = null;
+    reservaEnEspera.value = lineas;
+    return;
+  }
+  aplicarReserva(lineas);
+}
+function confirmarRetomarReserva() {
+  const pendiente = reservaEnEspera.value;
+  reservaEnEspera.value = null;
+  if (!pendiente) return;
+  nuevaVenta();
+  aplicarReserva(pendiente);
+}
+function volverAlPedidoActual() {
+  reservaEnEspera.value = null;
+  panelAbierto.value = null;
 }
 
 /* ---------- Carta (productos con variantes) ---------- */
@@ -194,10 +356,31 @@ async function cargarCarta() {
   categorias.value = grupos ?? [];
   insumos.value = (todos ?? []).filter(p => p.tipo === 'INSUMO' && p.activo && !p.archivado);
   productos.value = (todos ?? []).filter(
-    (p) =>
-      p.activo && !p.archivado && !p.agotado && TIPOS_VENDIBLES.has(p.tipo),
+    (p) => p.activo && !p.archivado && TIPOS_VENDIBLES.has(p.tipo),
   );
   cargandoCarta.value = false;
+}
+
+async function alternarAgotado(producto: api.Producto) {
+  const sucursal = sesion.idSucursal;
+  if (!puedeEditarMenu.value || sucursal === null || edicionBloqueada.value) return;
+  const nuevoEstado = !producto.agotado;
+  const ok = await intentar(() =>
+    api.cambiarAgotadoProducto(
+      producto.idProducto,
+      sucursal,
+      nuevoEstado,
+      nuevoEstado ? 'Marcado desde Ventas' : 'Restituido desde Ventas',
+    ),
+  );
+  if (ok && sucursal === sesion.idSucursal) {
+    notificarVenta(
+      nuevoEstado
+        ? `«${producto.nombre}» marcado como agotado`
+        : `«${producto.nombre}» disponible nuevamente`,
+    );
+    await cargarCarta();
+  }
 }
 
 /* ---------- Pedido en curso ---------- */
@@ -366,7 +549,7 @@ async function reservarCarrito() {
   if (!resultado || id !== sesion.idSucursal) return;
   intentoReserva.datos = '';
   nuevaVenta();
-  seccion.value = 'pendientes';
+  abrirPanel('pendientes');
   notificarVenta(`Reserva #${resultado.idDespacho} sin cobro`);
 }
 const total = computed(() =>
@@ -461,6 +644,7 @@ const ventasVisibles = computed(() => turno.value.filter(
   (venta) => String(venta.numeroOrden).includes(filtroOrden.value.trim()),
 ));
 const ficha = ref('');
+const tipoFicha = ref<'comprobante' | 'reserva'>('comprobante');
 let intento = { clave: '', datos: '' };
 
 function mismoMetodo(tipo: string) {
@@ -502,7 +686,7 @@ async function cargarTurno() {
   cargandoTurno.value = false;
   errorTurno.value = !datos;
   turno.value = datos ?? [];
-  if (ventaConsultada.value && !modalCobro.value) {
+  if (ventaConsultada.value && !modalCobro.value && !mostrarDevolucion.value) {
     await buscarVenta(ventaConsultada.value.idVenta);
   }
 }
@@ -510,7 +694,14 @@ async function cargarTurno() {
 async function verFicha(id: number) {
   const sucursal = requerir(sesion.idSucursal);
   const texto = await intentar(() => ventas.comprobanteVenta(sucursal, id));
-  if (sucursal === sesion.idSucursal && texto) ficha.value = texto;
+  if (sucursal === sesion.idSucursal && texto) {
+    tipoFicha.value = 'comprobante';
+    ficha.value = texto;
+  }
+}
+function verFichaReserva(texto: string) {
+  tipoFicha.value = 'reserva';
+  ficha.value = texto;
 }
 
 function enfocarCarta() {
@@ -519,7 +710,7 @@ function enfocarCarta() {
 }
 function revisarCobroPendiente() {
   modalCobro.value = false;
-  seccion.value = 'consulta';
+  abrirPanel('consulta');
 }
 function verPedido() {
   document.querySelector('#pedido-actual')?.scrollIntoView({ block: 'start' });
@@ -558,6 +749,7 @@ async function cobrar() {
     if (sucursal !== sesion.idSucursal) return;
     if (!res) {
       cobroSinConfirmar.value = true;
+      void cargarTurnoCaja();
       return;
     }
     cobroSinConfirmar.value = false;
@@ -570,6 +762,7 @@ async function cobrar() {
       ventaCobrada.value = res;
       nuevaVenta();
       void actualizarCocina();
+      void cargarTurnoCaja();
       confirmacionPendiente = `Orden #${res.numeroOrden} cobrada`;
     }
   } finally {
@@ -603,13 +796,6 @@ async function buscarVenta(id = idVentaBuscada.value) {
   mostrarDevolucion.value = false;
 }
 
-watch(seccion, (actual) => {
-  void actualizarCocina();
-  if (actual === 'consulta') {
-    filtroOrden.value = '';
-    void cargarTurno();
-  }
-});
 watch(() => sesion.idSucursal, () => {
   nuevaVenta();
   ventaCobrada.value = null;
@@ -620,6 +806,15 @@ watch(() => sesion.idSucursal, () => {
   modalCobro.value = false;
   modalInterno.value = false;
   turno.value = [];
+  turnoCaja.value = null;
+  modalAbrirCaja.value = false;
+  modalGastoCaja.value = false;
+  panelAbierto.value = null;
+  panelesMontados.cocina = false;
+  panelesMontados.consulta = false;
+  panelesMontados.consumo = false;
+  panelesMontados.pendientes = false;
+  reservaEnEspera.value = null;
   ficha.value = '';
   productos.value = [];
   categorias.value = [];
@@ -635,14 +830,16 @@ watch(() => sesion.idSucursal, () => {
   errorTurno.value = false;
   cargandoTurno.value = false;
   void actualizarCocina();
+  if (pestanaActiva.value) conectarSseCocina();
   void cargarCarta();
-  if (seccion.value === 'consulta') void cargarTurno();
+  void cargarTurnoCaja();
 });
 
 watch(pestanaActiva, (activa) => {
   if (activa && !modalCobro.value && !modalInterno.value) alCerrarDialogo();
 });
 
+let intentoDevolucion = { clave: '', datos: '' };
 async function devolver() {
   if (!ventaConsultada.value || sesion.idSucursal === null || devolviendo.value || !puedeDevolver.value) return;
   const sucursal = sesion.idSucursal;
@@ -662,23 +859,31 @@ async function devolver() {
     avisar('Indique el motivo de la devolución.');
     return;
   }
+  const cuerpo = {
+    lineas,
+    motivo: devolucion.motivo.trim(),
+  };
+  const datos = JSON.stringify([sucursal, ventaConsultada.value.idVenta, cuerpo]);
+  if (intentoDevolucion.datos !== datos) {
+    intentoDevolucion = { clave: nuevaClaveIdempotencia(), datos };
+  }
   devolviendo.value = true;
   const res = await intentar(() =>
     ventas.devolverVenta(
       requerir(sesion.idSucursal),
       requerir(ventaConsultada.value).idVenta,
-      {
-        lineas,
-        motivo: devolucion.motivo.trim(),
-      },
+      cuerpo,
+      intentoDevolucion.clave,
     ),
   );
   devolviendo.value = false;
   if (res && sucursal === sesion.idSucursal) {
+    intentoDevolucion = { clave: '', datos: '' };
     notificarVenta(
       `Devolución #${res.idDevolucion} registrada por ${formatearMonto(res.importeTotal)}`,
     );
     devolucion.motivo = '';
+    void cargarTurnoCaja();
     await buscarVenta();
   }
 }
@@ -783,39 +988,137 @@ async function registrarConsumo() {
 onMounted(() => {
   iniciarActualizacion();
   void cargarCarta();
+  void cargarTurnoCaja();
 });
 </script>
 
 
 <template>
-  <div class="ventas space-y-4">
-    <div class="navegacion-ventas" role="group" aria-label="Secciones de ventas">
-      <Button
-        v-for="opcion in SECCIONES"
-        :key="opcion.value"
-        class="boton-seccion"
-        :class="{ 'seccion-activa': seccion === opcion.value }"
-        :aria-pressed="seccion === opcion.value"
-        :disabled="operandoPedido"
-        @click="seccion = opcion.value"
-      >
-        <template #icon><IconifyIcon :icon="opcion.icon" class="size-5 shrink-0" aria-hidden="true" /></template>
-        <span>{{ opcion.label }}</span>
-        <span v-if="opcion.value === 'pendientes'" class="contador-pendientes">{{ cuenta }}</span>
-      </Button>
+  <div class="ventas space-y-3">
+    <div class="barra-operacion-ventas">
+      <div class="accesos-drawer" role="group" aria-label="Paneles rápidos del punto de venta">
+        <button
+          v-if="accesoCocina"
+          type="button"
+          class="chip-panel"
+          :class="{ activo: panelAbierto === 'pendientes' }"
+          :disabled="operandoPedido"
+          @click="abrirPanel('pendientes')"
+        >
+          <IconifyIcon icon="lucide:clipboard-list" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>Pendientes</span>
+          <span class="contador-pendientes">{{ cuenta }}</span>
+        </button>
+
+        <button
+          v-if="accesoCocina"
+          type="button"
+          class="chip-panel marcador-cocina"
+          :class="{ activo: panelAbierto === 'cocina', 'con-alerta': desactualizada || resumenCocina.revisiones > 0 }"
+          :disabled="operandoPedido"
+          :title="tieneTandasCocina ? 'Abrir cocina en vivo' : 'Abrir cocina en vivo (sin tandas registradas)'"
+          @click="abrirPanel('cocina')"
+        >
+          <IconifyIcon icon="lucide:chef-hat" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <template v-if="tieneTandasCocina">
+            <span class="text-success font-semibold">{{ resumenCocina.listas }} listas</span>
+            <span class="text-muted-foreground">·</span>
+            <span>{{ resumenCocina.preparando }} prep.</span>
+            <template v-if="resumenCocina.apartadas > 0">
+              <span class="text-muted-foreground">·</span>
+              <span class="text-muted-foreground">{{ resumenCocina.apartadas }} apart.</span>
+            </template>
+          </template>
+          <span v-else>Cocina</span>
+          <Tag v-if="resumenCocina.revisiones > 0" color="orange" class="!m-0">
+            {{ resumenCocina.revisiones }} rev.
+          </Tag>
+          <IconifyIcon
+            v-else-if="desactualizada"
+            icon="lucide:triangle-alert"
+            class="size-4 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+        </button>
+
+        <button
+          type="button"
+          class="chip-panel"
+          :class="{ activo: panelAbierto === 'consulta' }"
+          :disabled="panelOcupado"
+          @click="abrirPanel('consulta')"
+        >
+          <IconifyIcon icon="lucide:history" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>Historial</span>
+          <span v-if="tieneBorradorDevolucion" class="punto-borrador" title="Devolución en curso guardada" aria-label="Devolución en curso guardada" />
+        </button>
+
+        <button
+          v-if="puedeConsumo"
+          type="button"
+          class="chip-panel"
+          :class="{ activo: panelAbierto === 'consumo' }"
+          :disabled="panelOcupado"
+          @click="abrirPanel('consumo')"
+        >
+          <IconifyIcon icon="lucide:utensils" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>Consumo</span>
+          <span v-if="tieneBorradorConsumo" class="punto-borrador" title="Borrador de consumo guardado" aria-label="Borrador de consumo guardado" />
+        </button>
+      </div>
+
+      <div v-if="puedeVerTurnoCaja || accesoCocina" class="estado-operacion" role="status">
+        <div v-if="puedeVerTurnoCaja" class="estado-caja">
+          <template v-if="cargandoTurnoCaja && !turnoCaja">
+            <span class="text-xs text-muted-foreground">Consultando caja…</span>
+          </template>
+          <template v-else-if="sesionCajaAbierta">
+            <Tag color="green" class="!m-0">
+              Turno #{{ sesionCajaAbierta.idSesion }}
+              <template v-if="esMiCaja && sesionCajaAbierta.efectivoEsperado !== null">
+                · {{ formatearMonto(sesionCajaAbierta.efectivoEsperado) }}
+              </template>
+            </Tag>
+            <span v-if="!esMiCaja" class="text-xs text-muted-foreground">Otro cajero</span>
+          </template>
+          <template v-else>
+            <Tag color="orange" class="!m-0">Caja cerrada</Tag>
+          </template>
+          <Button
+            v-if="!sesionCajaAbierta && puedeAbrirCaja"
+            type="primary"
+            size="small"
+            @click="modalAbrirCaja = true"
+          >
+            Abrir caja
+          </Button>
+          <Button
+            v-if="sesionCajaAbierta && esMiCaja && puedeRegistrarGasto"
+            size="small"
+            @click="modalGastoCaja = true"
+          >
+            Gasto
+          </Button>
+        </div>
+
+        <Button
+          size="small"
+          :loading="cargandoTurnoCaja || actualizandoCocina"
+          aria-label="Actualizar turno y cocina"
+          title="Actualizar turno y cocina"
+          @click="actualizarEstadoRapido"
+        >
+          <template #icon><IconifyIcon icon="lucide:refresh-cw" /></template>
+        </Button>
+      </div>
     </div>
     <Teleport to="body"><pre v-if="pestanaActiva && ficha" id="ficha-cliente">{{ ficha }}</pre></Teleport>
     <Alert v-if="desactualizada && accesoCocina" type="warning" show-icon message="La disponibilidad de cocina no está actualizada." description="Consulta a cocina antes de confirmar piezas disponibles.">
       <template #action><Button size="small" :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">Actualizar</Button></template>
     </Alert>
-    <Alert v-if="reserva.length && seccion === 'pos'" type="info" show-icon :message="`Cobrar reserva #${reserva[0]?.id_despacho} · ${nombreReferencia || 'Sin nombre'}`" :description="`Selecciona las variantes de ${reserva.map(p => `${p.cantidad} × ${p.nombre} ${p.tamano}`).join(', ')}. Las piezas ya están apartadas.`" />
-    <template v-if="seccion === 'cocina' || seccion === 'pendientes'">
-      <CocinaViva v-if="cocina && accesoCocina" :key="sesion.idSucursal ?? 0" :datos="cocina" :insumos="insumos" :productos="productos" :pendientes="seccion === 'pendientes'" :actualizando="actualizandoCocina" :ultima-consulta="ultimaConsultaCocina" :desactualizada="desactualizada" @actualizar="actualizarCocina" @cobrar="retomar" @imprimir="texto => ficha = texto" />
-      <Card v-else><div class="estado-vacio"><IconifyIcon icon="lucide:chef-hat" class="size-10 text-muted-foreground" aria-hidden="true" /><p>Consulta el estado de cocina para continuar.</p><Button :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">Cargar cocina</Button></div></Card>
-    </template>
-
-    <div v-else-if="seccion === 'pos'" class="venta-pos">
-      <CartaVenta id="carta-venta" v-model:canal="canal" :key="sesion.idSucursal ?? 0" :productos="productos" :categorias="categorias" :cantidades="cantidadesCarrito" :cargando="cargandoCarta" :error="errorCarta" :deshabilitado="edicionBloqueada" :puede-agregar="puedeCobrar" :saldos="saldos" :reserva="!!reserva.length" :tiene-pedido="!!carrito.length || !!pedido || !!reserva.length" @agregar="agregar" @actualizar="cargarCarta" />
+    <Alert v-if="reserva.length" type="info" show-icon :message="`Cobrar reserva #${reserva[0]?.id_despacho} · ${nombreReferencia || 'Sin nombre'}`" :description="`Selecciona las variantes de ${reserva.map(p => `${p.cantidad} × ${p.nombre} ${p.tamano}`).join(', ')}. Las piezas ya están apartadas.`" />
+    <div class="venta-pos">
+      <CartaVenta id="carta-venta" v-model:canal="canal" :key="sesion.idSucursal ?? 0" :productos="productos" :categorias="categorias" :cantidades="cantidadesCarrito" :cargando="cargandoCarta" :error="errorCarta" :deshabilitado="edicionBloqueada" :puede-agregar="puedeCobrar" :puede-editar-menu="puedeEditarMenu" :saldos="saldos" :reserva="!!reserva.length" :tiene-pedido="!!carrito.length || !!pedido || !!reserva.length" @agregar="agregar" @alternar-agotado="alternarAgotado" @actualizar="cargarCarta" />
       <aside id="pedido-actual" ref="panelPedido" class="panel-pedido" :style="{ '--alto-pedido': altoPanelPedido }" aria-label="Pedido actual">
         <Card class="tarjeta-pedido">
           <template #title><div class="flex items-center gap-2"><IconifyIcon icon="lucide:shopping-bag" class="size-5 text-primary" aria-hidden="true" /><span>Pedido actual</span><Tag v-if="cantidadArticulos" color="blue">{{ cantidadArticulos }}</Tag></div></template>
@@ -864,60 +1167,175 @@ onMounted(() => {
       <button v-if="carrito.length" type="button" class="acceso-pedido" @click="verPedido"><span class="flex items-center gap-2"><IconifyIcon icon="lucide:shopping-bag" class="size-5" aria-hidden="true" />Ver pedido · {{ cantidadArticulos }}</span><strong>{{ formatearMonto(totalVisible) }}</strong><IconifyIcon icon="lucide:arrow-right" class="size-5" aria-hidden="true" /></button>
     </div>
 
-    <div v-else-if="seccion === 'consulta'" class="historial-ventas">
-      <Card title="Ventas del turno">
-        <template #extra><Button :loading="cargandoTurno" aria-label="Actualizar ventas del turno" @click="cargarTurno"><template #icon><IconifyIcon icon="lucide:refresh-cw" /></template></Button></template>
-        <div class="space-y-4">
-          <Input v-model:value="filtroOrden" allow-clear placeholder="Buscar número de orden…" aria-label="Buscar venta del turno"><template #prefix><IconifyIcon icon="lucide:search" class="text-muted-foreground" /></template></Input>
-          <p class="text-xs text-muted-foreground">{{ ventasVisibles.length }} ventas del turno</p>
-          <div v-if="cargandoTurno" class="estado-vacio" role="status">Cargando ventas…</div>
-          <Alert v-else-if="errorTurno" type="error" message="No se pudieron cargar las ventas." />
-          <div v-else-if="!ventasVisibles.length" class="estado-vacio"><p>{{ filtroOrden ? 'No hay órdenes que coincidan.' : 'Aún no hay ventas en este turno.' }}</p><Button v-if="filtroOrden" @click="filtroOrden = ''">Limpiar búsqueda</Button></div>
-          <div v-else class="lista-ventas"><button v-for="v in ventasVisibles" :key="v.idVenta" type="button" class="venta-turno" :class="{ seleccionada: ventaConsultada?.idVenta === v.idVenta }" :aria-current="ventaConsultada?.idVenta === v.idVenta ? 'true' : undefined" @click="buscarVenta(v.idVenta)"><span><strong class="block">Orden #{{ v.numeroOrden }}</strong><span class="text-xs text-muted-foreground">{{ formatearFechaHora(v.fechaCobro) }}</span></span><strong class="text-primary">{{ formatearMonto(v.importeTotal) }}</strong><IconifyIcon icon="lucide:chevron-right" class="size-4 text-primary" aria-hidden="true" /></button></div>
-          <details class="ayuda-ventas"><summary>Buscar una venta por su identificador</summary><div class="mt-3 flex flex-wrap gap-2"><InputNumber v-model:value="idVentaBuscada" :min="1" :precision="0" aria-label="Identificador de venta" placeholder="ID de venta" style="width: 160px" /><Button @click="buscarVenta()">Buscar venta</Button></div></details>
-        </div>
-      </Card>
-      <Card :title="ventaConsultada ? `Orden #${ventaConsultada.numeroOrden}` : 'Detalle de la venta'" :loading="buscandoVenta">
-        <template v-if="ventaConsultada">
-          <div class="mb-4 flex flex-wrap items-start justify-between gap-4"><div><strong>{{ ventaConsultada.nombreReferencia || 'Sin nombre de referencia' }}</strong><p class="mt-1 text-sm text-muted-foreground">{{ ventaConsultada.paraLlevar ? 'Para llevar' : ventaConsultada.canal === 'SALON' ? 'Salón' : 'Delivery' }} · {{ formatearFechaHora(ventaConsultada.fechaCobro) }}</p></div><strong class="text-2xl">{{ formatearMonto(ventaConsultada.importeTotal) }}</strong></div>
-          <div class="mb-4 flex flex-wrap gap-2"><Tag v-for="p in ventaConsultada.pagos" :key="p.metodo" color="blue">{{ p.metodo }} · {{ formatearMonto(p.monto) }}</Tag><Tag :color="ventaConsultada.cajaAbierta ? 'green' : 'default'">{{ ventaConsultada.cajaAbierta ? 'Caja abierta' : 'Caja cerrada' }}</Tag></div>
-          <Table :columns="columnasLineas" :data-source="ventaConsultada.lineas" :pagination="false" :scroll="{ x: 580 }" row-key="idVarianteProducto" size="small">
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'precio'">{{ formatearMonto(record.precioUnitario) }}</template>
-              <template v-else-if="column.key === 'importe'">{{ formatearMonto(record.importeTotal) }}</template>
-              <template v-else-if="column.key === 'devolver' && puedeDevolver"><InputNumber v-model:value="devolucion.cantidades[record.idVarianteProducto]" :min="0" :max="Number(record.cantidad)" :precision="3" :disabled="devolviendo" :aria-label="`Cantidad a devolver de ${record.producto}`" style="width: 100px" /></template>
-            </template>
-          </Table>
-          <div class="mt-4 flex flex-wrap gap-2"><Button @click="verFicha(ventaConsultada.idVenta)"><template #icon><IconifyIcon icon="lucide:printer" /></template>Ficha del cliente</Button><Button v-if="ventaConsultada.cajaAbierta && sesion.tiene('ventas.corregir_pago')" @click="abrirCobro(ventaConsultada)">Corregir pago</Button><Button v-if="puedeDevolver" danger :aria-expanded="mostrarDevolucion" aria-controls="panel-devolucion" @click="mostrarDevolucion = !mostrarDevolucion">{{ mostrarDevolucion ? 'Ocultar devolución' : 'Registrar devolución' }}</Button></div>
-          <div v-if="puedeDevolver && mostrarDevolucion" id="panel-devolucion" class="panel-devolucion mt-4 space-y-3">
-            <h3 class="font-semibold">Devolver artículos de esta venta</h3><p class="text-sm text-muted-foreground">Indica las cantidades en la tabla y completa los datos de la devolución.</p>
-            <label class="grid gap-1.5 text-sm"><span>Estado del producto</span><Select v-model:value="devolucion.condicion" :disabled="devolviendo" :options="[{ label: 'Producto cerrado (repone stock)', value: 'CERRADO' }, { label: 'Producto abierto', value: 'ABIERTO' }, { label: 'Producto preparado', value: 'PREPARADO' }]" /></label>
-            <label class="grid gap-1.5 text-sm"><span>Motivo de la devolución *</span><Input v-model:value="devolucion.motivo" :disabled="devolviendo" :maxlength="240" placeholder="Explica por qué se devuelve" /></label><Button danger type="primary" :loading="devolviendo" @click="devolver">Confirmar devolución</Button>
+    <Drawer
+      :open="pestanaActiva && panelAbierto !== null"
+      :closable="false"
+      :mask-closable="false"
+      :keyboard="!panelOcupado"
+      :destroy-on-close="false"
+      root-class-name="panel-lateral-ventas"
+      :width="panelAbierto === 'consumo' ? 'min(720px, 100vw)' : 'min(980px, 100vw)'"
+      @close="cerrarPanel"
+      @after-open-change="alCambiarAperturaPanel"
+    >
+      <template #title>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-1 items-start gap-3">
+            <button
+              type="button"
+              class="cerrar-panel"
+              aria-label="Cerrar"
+              title="Cerrar (Esc)"
+              :disabled="panelOcupado"
+              @click="cerrarPanel"
+            >
+              <IconifyIcon icon="lucide:x" class="size-5" aria-hidden="true" />
+            </button>
+            <div class="min-w-0">
+              <h2 class="text-base font-semibold">{{ tituloPanel }}</h2>
+              <p v-if="subtituloPanel" class="mt-1 text-sm font-normal text-muted-foreground">{{ subtituloPanel }}</p>
+            </div>
           </div>
-        </template>
-        <div v-else class="estado-vacio"><IconifyIcon icon="lucide:receipt-text" class="size-10 text-muted-foreground" aria-hidden="true" /><p>Selecciona una venta para consultar sus artículos y pagos.</p></div>
-      </Card>
-    </div>
+          <div v-if="panelAbierto === 'cocina' || panelAbierto === 'consulta'" class="flex shrink-0 items-center gap-2">
+            <Button
+              v-if="panelAbierto === 'cocina'"
+              class="accion-encabezado-panel"
+              :disabled="panelOcupado"
+              @click="irACocinaCompleta"
+            >
+              <template #icon><IconifyIcon icon="lucide:external-link" class="size-4" aria-hidden="true" /></template>
+              Abrir pantalla completa
+            </Button>
+            <Button
+              v-else-if="panelAbierto === 'consulta'"
+              class="accion-encabezado-panel"
+              :loading="cargandoTurno"
+              :disabled="panelOcupado"
+              @click="cargarTurno"
+            >
+              <template #icon><IconifyIcon icon="lucide:refresh-cw" class="size-4" aria-hidden="true" /></template>
+              Actualizar
+            </Button>
+          </div>
+        </div>
+      </template>
 
-    <Card v-else title="Registrar consumo interno">
-      <div class="mb-5 flex items-start gap-3 rounded-lg bg-primary/5 p-4"><IconifyIcon icon="lucide:utensils" class="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" /><div><h3 class="font-semibold">Salida de productos sin ingreso de dinero</h3><p class="mt-1 text-sm text-muted-foreground">Si el dueño o el trabajador paga, registra una venta desde Nueva venta.</p></div></div>
-      <form @submit.prevent="registrarConsumo">
-        <fieldset :disabled="registrandoConsumo || !puedeConsumo" class="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <label class="campo-venta"><span>Tipo de consumo *</span><Select v-model:value="consumo.tipo" :options="[{ label: 'Dueño', value: 'DUENO' }, { label: 'Personal', value: 'PERSONAL' }, { label: 'Cortesía', value: 'CORTESIA' }, { label: 'Insumo', value: 'INSUMO' }]" /></label>
-          <label class="campo-venta"><span>Producto *</span><Select v-model:value="consumo.idProducto" show-search option-filter-prop="label" placeholder="Buscar producto" :options="(consumo.tipo === 'INSUMO' ? insumos : productos).map(p => ({ label: p.nombre, value: p.idProducto }))" @change="consumo.idVariante = undefined" /></label>
-          <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Variante *</span><Select v-model:value="consumo.idVariante" :disabled="!consumo.idProducto || registrandoConsumo" :options="variantesConsumo.map(v => ({ label: v.nombre, value: v.idVarianteProducto }))" placeholder="Elegir variante" /></label>
-          <label class="campo-venta"><span>Cantidad *</span><InputNumber v-model:value="consumo.cantidad" :min="0.000001" style="width: 100%" /></label>
-          <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Beneficiario</span><Input v-model:value="consumo.beneficiario" :maxlength="120" placeholder="Nombre de quien recibe" /></label>
-          <label class="campo-venta"><span>Motivo *</span><Input v-model:value="consumo.motivo" :maxlength="240" placeholder="Explica el consumo" /></label>
-        </fieldset>
-        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><p class="text-xs text-muted-foreground">Registra únicamente las cantidades reales entregadas.</p><Button v-if="puedeConsumo" type="primary" html-type="submit" :loading="registrandoConsumo">Registrar consumo</Button><Tag v-else color="orange">Requiere permiso de cobro</Tag></div>
-      </form>
-    </Card>
+      <div ref="cuerpoPanel">
+        <div v-if="panelesMontados.pendientes" v-show="panelAbierto === 'pendientes'" :data-panel-activo="panelAbierto === 'pendientes'">
+          <CocinaViva
+            v-if="cocina && accesoCocina"
+            :key="`panel-pendientes-${sesion.idSucursal ?? 0}`"
+            :datos="cocina"
+            :insumos="insumos"
+            :productos="productos"
+            :pendientes="true"
+            :en-vivo="cocinaEnVivo"
+            :actualizando="actualizandoCocina"
+            :ultima-consulta="ultimaConsultaCocina"
+            :desactualizada="desactualizada"
+            @actualizar="actualizarCocina"
+            @cobrar="retomar"
+            @imprimir="verFichaReserva"
+          />
+          <div v-else class="estado-vacio">
+            <IconifyIcon icon="lucide:chef-hat" class="size-10 text-muted-foreground" aria-hidden="true" />
+            <p>Consulta el estado de cocina para continuar.</p>
+            <Button :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">
+              Cargar cocina
+            </Button>
+          </div>
+        </div>
+
+        <div v-if="panelesMontados.cocina" v-show="panelAbierto === 'cocina'" :data-panel-activo="panelAbierto === 'cocina'">
+          <CocinaViva
+            v-if="cocina && accesoCocina"
+            :key="`panel-cocina-${sesion.idSucursal ?? 0}`"
+            :datos="cocina"
+            :insumos="insumos"
+            :productos="productos"
+            :pendientes="false"
+            :en-vivo="cocinaEnVivo"
+            :actualizando="actualizandoCocina"
+            :ultima-consulta="ultimaConsultaCocina"
+            :desactualizada="desactualizada"
+            @actualizar="actualizarCocina"
+            @cobrar="retomar"
+            @imprimir="verFichaReserva"
+          />
+          <div v-else class="estado-vacio">
+            <IconifyIcon icon="lucide:chef-hat" class="size-10 text-muted-foreground" aria-hidden="true" />
+            <p>Consulta el estado de cocina para continuar.</p>
+            <Button :loading="actualizandoCocina" :disabled="actualizandoCocina" @click="actualizarCocina">
+              Cargar cocina
+            </Button>
+          </div>
+        </div>
+
+        <div v-if="panelesMontados.consulta" v-show="panelAbierto === 'consulta'" :data-panel-activo="panelAbierto === 'consulta'" class="historial-ventas">
+          <Card title="Ventas del turno">
+            <template #extra><Button :loading="cargandoTurno" aria-label="Actualizar ventas del turno" @click="cargarTurno"><template #icon><IconifyIcon icon="lucide:refresh-cw" /></template></Button></template>
+            <div class="space-y-4">
+              <Input v-model:value="filtroOrden" allow-clear placeholder="Buscar número de orden…" aria-label="Buscar venta del turno"><template #prefix><IconifyIcon icon="lucide:search" class="text-muted-foreground" /></template></Input>
+              <p class="text-xs text-muted-foreground">{{ ventasVisibles.length }} ventas del turno</p>
+              <div v-if="cargandoTurno" class="estado-vacio" role="status">Cargando ventas…</div>
+              <Alert v-else-if="errorTurno" type="error" message="No se pudieron cargar las ventas." />
+              <div v-else-if="!ventasVisibles.length" class="estado-vacio"><p>{{ filtroOrden ? 'No hay órdenes que coincidan.' : 'Aún no hay ventas en este turno.' }}</p><Button v-if="filtroOrden" @click="filtroOrden = ''">Limpiar búsqueda</Button></div>
+              <div v-else class="lista-ventas"><button v-for="v in ventasVisibles" :key="v.idVenta" type="button" class="venta-turno" :class="{ seleccionada: ventaConsultada?.idVenta === v.idVenta }" :aria-current="ventaConsultada?.idVenta === v.idVenta ? 'true' : undefined" @click="buscarVenta(v.idVenta)"><span><strong class="block">Orden #{{ v.numeroOrden }}</strong><span class="text-xs text-muted-foreground">{{ formatearFechaHora(v.fechaCobro) }}</span></span><strong class="text-primary">{{ formatearMonto(v.importeTotal) }}</strong><IconifyIcon icon="lucide:chevron-right" class="size-4 text-primary" aria-hidden="true" /></button></div>
+              <details class="ayuda-ventas"><summary>Buscar una venta por su identificador</summary><div class="mt-3 flex flex-wrap gap-2"><InputNumber v-model:value="idVentaBuscada" :min="1" :precision="0" aria-label="Identificador de venta" placeholder="ID de venta" style="width: 160px" /><Button @click="buscarVenta()">Buscar venta</Button></div></details>
+            </div>
+          </Card>
+          <Card :title="ventaConsultada ? `Orden #${ventaConsultada.numeroOrden}` : 'Detalle de la venta'" :loading="buscandoVenta">
+            <template v-if="ventaConsultada">
+              <div class="mb-4 flex flex-wrap items-start justify-between gap-4"><div><strong>{{ ventaConsultada.nombreReferencia || 'Sin nombre de referencia' }}</strong><p class="mt-1 text-sm text-muted-foreground">{{ ventaConsultada.paraLlevar ? 'Para llevar' : ventaConsultada.canal === 'SALON' ? 'Salón' : 'Delivery' }} · {{ formatearFechaHora(ventaConsultada.fechaCobro) }}</p></div><strong class="text-2xl">{{ formatearMonto(ventaConsultada.importeTotal) }}</strong></div>
+              <div class="mb-4 flex flex-wrap gap-2"><Tag v-for="p in ventaConsultada.pagos" :key="p.metodo" color="blue">{{ p.metodo }} · {{ formatearMonto(p.monto) }}</Tag><Tag :color="ventaConsultada.cajaAbierta ? 'green' : 'default'">{{ ventaConsultada.cajaAbierta ? 'Caja abierta' : 'Caja cerrada' }}</Tag></div>
+              <Table :columns="columnasLineas" :data-source="ventaConsultada.lineas" :pagination="false" :scroll="{ x: 580 }" row-key="idVarianteProducto" size="small">
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.key === 'precio'">{{ formatearMonto(record.precioUnitario) }}</template>
+                  <template v-else-if="column.key === 'importe'">{{ formatearMonto(record.importeTotal) }}</template>
+                  <template v-else-if="column.key === 'devolver' && puedeDevolver"><InputNumber v-model:value="devolucion.cantidades[record.idVarianteProducto]" :min="0" :max="Number(record.cantidad)" :precision="3" :disabled="devolviendo" :aria-label="`Cantidad a devolver de ${record.producto}`" style="width: 100px" /></template>
+                </template>
+              </Table>
+              <div class="mt-4 flex flex-wrap gap-2"><Button @click="verFicha(ventaConsultada.idVenta)"><template #icon><IconifyIcon icon="lucide:printer" /></template>Ficha del cliente</Button><Button v-if="ventaConsultada.cajaAbierta && sesion.tiene('ventas.corregir_pago')" @click="abrirCobro(ventaConsultada)">Corregir pago</Button><Button v-if="puedeDevolver" danger :aria-expanded="mostrarDevolucion" aria-controls="panel-devolucion" @click="mostrarDevolucion = !mostrarDevolucion">{{ mostrarDevolucion ? 'Ocultar devolución' : 'Registrar devolución' }}</Button></div>
+              <div v-if="puedeDevolver && mostrarDevolucion" id="panel-devolucion" class="panel-devolucion mt-4 space-y-3">
+                <h3 class="font-semibold">Devolver artículos de esta venta</h3><p class="text-sm text-muted-foreground">Indica las cantidades en la tabla y completa los datos de la devolución.</p>
+                <label class="grid gap-1.5 text-sm"><span>Estado del producto</span><Select v-model:value="devolucion.condicion" :disabled="devolviendo" :options="[{ label: 'Producto cerrado (repone stock)', value: 'CERRADO' }, { label: 'Producto abierto', value: 'ABIERTO' }, { label: 'Producto preparado', value: 'PREPARADO' }]" /></label>
+                <label class="grid gap-1.5 text-sm"><span>Motivo de la devolución *</span><Input v-model:value="devolucion.motivo" :disabled="devolviendo" :maxlength="240" placeholder="Explica por qué se devuelve" /></label><Button danger type="primary" :loading="devolviendo" @click="devolver">Confirmar devolución</Button>
+              </div>
+            </template>
+            <div v-else class="estado-vacio"><IconifyIcon icon="lucide:receipt-text" class="size-10 text-muted-foreground" aria-hidden="true" /><p>Selecciona una venta para consultar sus artículos y pagos.</p></div>
+          </Card>
+        </div>
+
+        <div v-if="panelesMontados.consumo" v-show="panelAbierto === 'consumo'" :data-panel-activo="panelAbierto === 'consumo'" class="space-y-4">
+          <div class="flex items-start gap-3 rounded-lg bg-primary/5 p-4"><IconifyIcon icon="lucide:utensils" class="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" /><div><h3 class="font-semibold">Salida de productos sin ingreso de dinero</h3><p class="mt-1 text-sm text-muted-foreground">Si el dueño o el trabajador paga, registra una venta en el Punto de venta.</p></div></div>
+          <form id="formulario-consumo-panel" @submit.prevent="registrarConsumo">
+            <fieldset :disabled="registrandoConsumo || !puedeConsumo" class="grid min-w-0 gap-4 sm:grid-cols-2">
+              <label class="campo-venta"><span>Tipo de consumo *</span><Select v-model:value="consumo.tipo" :options="[{ label: 'Dueño', value: 'DUENO' }, { label: 'Personal', value: 'PERSONAL' }, { label: 'Cortesía', value: 'CORTESIA' }, { label: 'Insumo', value: 'INSUMO' }]" /></label>
+              <label class="campo-venta"><span>Producto *</span><Select v-model:value="consumo.idProducto" show-search option-filter-prop="label" placeholder="Buscar producto" :options="(consumo.tipo === 'INSUMO' ? insumos : productos).map(p => ({ label: p.nombre, value: p.idProducto }))" @change="consumo.idVariante = undefined" /></label>
+              <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Variante *</span><Select v-model:value="consumo.idVariante" :disabled="!consumo.idProducto || registrandoConsumo" :options="variantesConsumo.map(v => ({ label: v.nombre, value: v.idVarianteProducto }))" placeholder="Elegir variante" /></label>
+              <label class="campo-venta"><span>Cantidad *</span><InputNumber v-model:value="consumo.cantidad" :min="0.000001" style="width: 100%" /></label>
+              <label v-if="consumo.tipo !== 'INSUMO'" class="campo-venta"><span>Beneficiario</span><Input v-model:value="consumo.beneficiario" :maxlength="120" placeholder="Nombre de quien recibe" /></label>
+              <label class="campo-venta"><span>Motivo *</span><Input v-model:value="consumo.motivo" :maxlength="240" placeholder="Explica el consumo" /></label>
+            </fieldset>
+          </form>
+        </div>
+      </div>
+
+      <template v-if="panelAbierto === 'consumo'" #footer>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="text-xs text-muted-foreground">Registra únicamente las cantidades reales entregadas.</span>
+          <Button v-if="puedeConsumo" type="primary" html-type="submit" form="formulario-consumo-panel" :loading="registrandoConsumo">
+            Registrar consumo
+          </Button>
+          <Tag v-else color="orange">Requiere permiso de cobro</Tag>
+        </div>
+      </template>
+    </Drawer>
 
     <DialogoVentas :ancho="metodo === 'MIXTO' ? 'min(960px, calc(100vw - 32px))' : 620" :abierto="pestanaActiva && modalCobro" :titulo="correccion ? `Corregir pago · Orden #${correccion.numeroOrden}` : 'Cobrar pedido'" :subtitulo="correccion ? 'Revisa el medio de pago y explica la corrección.' : `Pedido #${pedido?.idPedido ?? ''} · ${nombreReferencia || 'Sin nombre de referencia'}`" :ocupado="cobrando" :con-cambios="estadoCobro !== cobroInicial" :confirmar-deshabilitado="!listo" :confirmar-texto="correccion ? 'Confirmar corrección' : cobroSinConfirmar ? 'Reintentar el mismo cobro' : 'Confirmar cobro'" @cerrar="modalCobro = false" @cerrado="alCerrarDialogo" @confirmar="cobrar">
       <div class="cuerpo-cobro" :class="{ 'cobro-mixto': metodo === 'MIXTO' }">
       <div class="importe-cobro"><span class="text-sm text-muted-foreground">{{ correccion ? 'Total de la venta' : 'Total a cobrar' }}</span><strong>{{ formatearMonto(importe) }}</strong><p v-if="correccion" class="text-xs text-muted-foreground">Pago actual: {{ correccion.pagos.map(p => p.metodo).join(' + ') }}</p></div>
-      <Alert v-if="cobroSinConfirmar" type="warning" show-icon message="Todavía no se confirmó el cobro." description="Conservamos los datos del intento. Revisa el historial antes de cambiarlos o reintenta con los mismos datos."><template #action><Button size="small" @click="revisarCobroPendiente">Ver ventas</Button></template></Alert>
+      <Alert v-if="cobroSinConfirmar" type="warning" show-icon message="No se recibió confirmación del servidor." description="Conservamos la misma clave de operación para evitar cobros duplicados. Revisa las ventas del turno antes de cambiar importes o reintenta con los mismos datos."><template #action><Button size="small" @click="revisarCobroPendiente">Ver ventas</Button></template></Alert>
       <div class="metodos-cobro" aria-label="Medio de pago"><button v-for="tipo in metodosDisponibles" :key="tipo" type="button" :aria-pressed="metodo === tipo" :class="{ seleccionado: metodo === tipo }" :disabled="cobrando || mismoMetodo(tipo)" @click="metodo = tipo"><IconifyIcon :icon="tipo === 'EFECTIVO' ? 'lucide:banknote' : tipo === 'QR' ? 'lucide:qr-code' : 'lucide:split'" class="size-6" aria-hidden="true" /><span>{{ tipo === 'EFECTIVO' ? 'Efectivo' : tipo === 'MIXTO' ? 'Mixto' : 'QR' }}</span></button></div>
         <div class="distribucion-cobro">
           <section v-if="metodo !== 'EFECTIVO'" class="seccion-cobro" aria-label="Pago por QR">
@@ -943,47 +1361,79 @@ onMounted(() => {
       <label class="campo-venta"><span>Tipo de consumo *</span><Select v-model:value="interno.tipo" :disabled="registrandoConsumo" :options="[{ label: 'Dueño', value: 'DUENO' }, { label: 'Personal', value: 'PERSONAL' }, { label: 'Cortesía', value: 'CORTESIA' }]" @change="valor => interno.beneficiario = valor === 'DUENO' ? 'Dueño' : ''" /></label>
       <label class="campo-venta"><span>Beneficiario *</span><Input v-model:value="interno.beneficiario" :maxlength="120" placeholder="Nombre de quien recibe" /></label><label class="campo-venta"><span>Motivo *</span><Input v-model:value="interno.motivo" :maxlength="240" placeholder="Explica el consumo" /></label><template #nota>Esta operación no registra ingreso de dinero.</template>
     </DialogoVentas>
-    <DialogoVentas :abierto="pestanaActiva && !!ficha" titulo="Ficha del cliente" confirmar-texto="Imprimir ficha" @cerrar="ficha = ''" @confirmar="imprimir"><pre class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm">{{ ficha }}</pre></DialogoVentas>
+    <DialogoVentas :abierto="pestanaActiva && !!ficha" :titulo="tipoFicha === 'comprobante' ? 'Comprobante interno de venta' : 'Ficha de reserva (sin pago)'" :subtitulo="tipoFicha === 'comprobante' ? 'Documento interno no fiscal. Cancelar la impresión conserva el cobro.' : 'Reserva pendiente de cobro en caja.'" confirmar-texto="Imprimir" @cerrar="ficha = ''" @confirmar="imprimir"><pre class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm">{{ ficha }}</pre></DialogoVentas>
     <DialogoVentas :abierto="pestanaActiva && confirmarNuevaVenta" titulo="Empezar una nueva venta" confirmar-texto="Vaciar pedido y empezar" peligro @cerrar="confirmarNuevaVenta = false" @confirmar="nuevaVenta(); confirmarNuevaVenta = false"><p>El pedido actual tiene {{ cantidadArticulos }} artículos. Se quitarán de esta pantalla para empezar otra venta.</p><p v-if="reserva.length" class="text-sm text-muted-foreground">La reserva seguirá disponible en Pendientes. No se cancelará.</p><p v-if="cobroSinConfirmar" class="text-sm text-destructive">Hay un cobro sin confirmar. Revisa las ventas del turno antes de continuar.</p></DialogoVentas>
+    <DialogoVentas :abierto="pestanaActiva && !!reservaEnEspera" titulo="Tienes un pedido en curso" subtitulo="Elige cómo continuar sin mezclar pedidos." confirmar-texto="Descartar pedido actual y abrir reserva" peligro @cerrar="reservaEnEspera = null" @confirmar="confirmarRetomarReserva"><p>El carrito actual tiene {{ cantidadArticulos }} {{ cantidadArticulos === 1 ? 'artículo' : 'artículos' }}. Si abres la reserva #{{ reservaEnEspera?.[0]?.id_despacho }}, el pedido actual se vaciará.</p><div class="flex flex-wrap gap-2"><Button @click="volverAlPedidoActual">Volver al pedido actual</Button></div></DialogoVentas>
+    <DialogoAbrirCaja :abierto="pestanaActiva && modalAbrirCaja" :custodia-pendiente="turnoCaja?.custodiaPendiente ?? null" @update:abierto="modalAbrirCaja = $event" @abierta="cargarTurnoCaja" />
+    <DialogoRegistrarGasto :abierto="pestanaActiva && modalGastoCaja" :disponible-caja="disponibleCaja" :es-mi-caja="esMiCaja" :sesion-abierta="sesionCajaAbierta" @update:abierto="modalGastoCaja = $event" @registrado="cargarTurnoCaja" />
   </div>
 </template>
 
 <style scoped>
 .ventas { container-type: inline-size; }
-.navegacion-ventas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; padding: 8px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--background)); }
-.navegacion-ventas .boton-seccion { display: flex; min-width: 0; height: auto; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; color: hsl(var(--foreground)); background: hsl(var(--muted) / 35%); font-weight: 600; white-space: normal; }
-.navegacion-ventas .boton-seccion > span { margin-inline-start: 0; }
-.navegacion-ventas .boton-seccion:not(:disabled):hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); background: hsl(var(--primary) / 8%); }
-.navegacion-ventas .seccion-activa, .navegacion-ventas .seccion-activa:not(:disabled):hover { border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 2px 6px hsl(var(--primary) / 20%); }
-.contador-pendientes { display: inline-flex; min-width: 24px; height: 24px; flex-shrink: 0; align-items: center; justify-content: center; padding-inline: 6px; border: 1px solid hsl(var(--primary) / 25%); border-radius: 999px; color: hsl(var(--primary)); background: hsl(var(--primary) / 10%); font-size: 12px; font-weight: 700; }
-.seccion-activa .contador-pendientes { border-color: currentColor; color: inherit; background: transparent; }
-.navegacion-ventas .boton-seccion:disabled { cursor: not-allowed; opacity: .5; }
-.venta-pos { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; padding-bottom: 76px; }
+.barra-operacion-ventas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--card)); }
+.accesos-drawer { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
+.chip-panel { display: inline-flex; flex-shrink: 0; height: 36px; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 13px; font-weight: 500; white-space: nowrap; transition: border-color .15s, background .15s; }
+.chip-panel:not(:disabled):hover, .chip-panel.activo { border-color: hsl(var(--primary)); background: hsl(var(--primary) / 10%); }
+.chip-panel:disabled { cursor: not-allowed; opacity: .5; }
+.contador-pendientes { display: inline-flex; min-width: 20px; height: 20px; flex-shrink: 0; align-items: center; justify-content: center; padding-inline: 5px; border: 1px solid hsl(var(--primary) / 25%); border-radius: 999px; color: hsl(var(--primary)); background: hsl(var(--primary) / 10%); font-size: 11px; font-weight: 700; }
+.estado-operacion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.estado-caja { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.marcador-cocina { font-size: 12px; }
+.marcador-cocina.con-alerta { border-color: hsl(var(--warning)); background: hsl(var(--warning) / 8%); }
+.punto-borrador { width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: hsl(var(--primary)); }
+:global(.panel-lateral-ventas .ant-drawer-header) { padding: 18px 24px; border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--accent)); }
+:global(.panel-lateral-ventas .ant-drawer-header-title) { width: 100%; }
+:global(.panel-lateral-ventas .ant-drawer-title) { width: 100%; }
+:global(.panel-lateral-ventas .ant-drawer-body) { padding: 20px 24px; }
+:global(.panel-lateral-ventas .ant-drawer-footer) { padding: 14px 24px; border-top: 1px solid hsl(var(--border)); }
+:global(.panel-lateral-ventas .ant-btn-default:not(:disabled)) { border-color: hsl(var(--primary) / 40%); font-weight: 600; }
+:global(.panel-lateral-ventas .ant-btn-default:not(:disabled):hover) { border-color: hsl(var(--primary)); color: hsl(var(--primary)); background: hsl(var(--primary) / 8%); }
+.accion-encabezado-panel { display: inline-flex; height: 36px; align-items: center; gap: 6px; padding-inline: 14px; border: 1px solid hsl(var(--primary)); border-radius: 9px; color: hsl(var(--primary)); background: hsl(var(--primary) / 10%); font-weight: 600; }
+.accion-encabezado-panel:not(:disabled):hover { border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); }
+.cerrar-panel { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid hsl(var(--destructive) / 50%); border-radius: 9px; color: hsl(var(--destructive)); background: hsl(var(--destructive) / 10%); }
+.cerrar-panel:hover:not(:disabled) { border-color: hsl(var(--destructive)); color: white; background: hsl(var(--destructive)); }
+.cerrar-panel:focus-visible { outline: 2px solid hsl(var(--destructive)); outline-offset: 2px; }
+.cerrar-panel:disabled { cursor: not-allowed; opacity: .5; }
+@media (max-width: 575px) { :global(.panel-lateral-ventas .ant-drawer-header), :global(.panel-lateral-ventas .ant-drawer-body), :global(.panel-lateral-ventas .ant-drawer-footer) { padding: 14px; } }
+.venta-pos { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 .panel-pedido { display: flex; min-width: 0; height: min(660px, calc(100dvh - 136px)); flex-direction: column; gap: 12px; scroll-margin-top: 104px; }
 .tarjeta-pedido { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
-.tarjeta-pedido :deep(.ant-card-head) { flex-shrink: 0; min-height: 52px; padding: 0 14px; }
+.tarjeta-pedido :deep(.ant-card-head) { flex-shrink: 0; min-height: 52px; padding: 0 14px; background: var(--sistema-suave); }
 .tarjeta-pedido :deep(.ant-card-body) { display: flex; flex: 1; min-height: 0; padding: 0; }
 .contenido-pedido { display: grid; flex: 1; min-width: 0; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
 .datos-pedido { padding: 12px 14px; border-bottom: 1px solid hsl(var(--border)); }
 .zona-articulos-pedido { min-height: 0; padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .zona-articulos-pedido:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
-.pie-pedido { display: grid; gap: 8px; padding: 12px 14px 8px; border-top: 1px solid hsl(var(--border)); background: hsl(var(--background)); }
+.pie-pedido { display: grid; gap: 8px; padding: 12px 14px 8px; border-top: 2px dashed hsl(var(--border)); background: hsl(var(--background)); }
 .pedido-vacio { display: flex; min-height: 0; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 0; color: hsl(var(--muted-foreground)); font-size: 13px; text-align: center; }
 .estado-vacio { display: flex; min-height: 200px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: hsl(var(--muted-foreground)); text-align: center; }
 .lineas-pedido { display: grid; gap: 8px; }
 .linea-pedido { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--muted) / 20%); }
-.quitar-linea { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: hsl(var(--destructive)); background: hsl(var(--destructive) / 6%); }
+.quitar-linea { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; color: hsl(var(--destructive)); background: hsl(var(--destructive) / 6%); }
 .control-cantidad { display: flex; align-items: center; gap: 4px; }
-.control-cantidad > button { display: flex; width: 32px; height: 34px; align-items: center; justify-content: center; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); }
+.control-cantidad > button { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); }
 .control-cantidad :deep(input) { padding-inline: 3px; text-align: center; }
 .control-cantidad > button:disabled, .quitar-linea:disabled { cursor: not-allowed; opacity: .4; }
 .total-pedido { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.total-pedido > strong { font-size: 26px; line-height: 1.2; }
-.boton-cobrar { min-height: 46px; font-weight: 600; }
+.total-pedido > strong { color: var(--sistema-acento); letter-spacing: -.03em; font-size: 28px; line-height: 1.2; }
+.boton-cobrar { min-height: 48px; border-radius: 14px; font-size: 17px; font-weight: 700; }
+.boton-cobrar.ant-btn-primary:enabled {
+  background: var(--sistema-color);
+  border-color: var(--sistema-color);
+  color: var(--sistema-contraste);
+}
+
+.boton-cobrar.ant-btn-primary:enabled:hover {
+  background: var(--sistema-hover);
+  border-color: var(--sistema-hover);
+  color: var(--sistema-contraste);
+}
+
 .otras-acciones { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 0; color: hsl(var(--muted-foreground)); font-size: 12px; text-align: left; }
 .acciones-secundarias { display: grid; width: min(280px, calc(100vw - 48px)); gap: 8px; }
 .ultima-venta { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid hsl(var(--success) / 35%); border-radius: 12px; color: hsl(var(--success)); background: hsl(var(--success) / 5%); }
-.acceso-pedido { position: fixed; right: 20px; bottom: 16px; z-index: 20; display: flex; width: min(390px, calc(100vw - 40px)); align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 12px; color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 6px 20px hsl(var(--primary) / 25%); }
+.acceso-pedido { position: fixed; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20; display: flex; width: min(390px, calc(100vw - 40px)); align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 12px; color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 6px 20px hsl(var(--primary) / 25%); }
 .historial-ventas { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .lista-ventas { display: grid; max-height: 55dvh; gap: 8px; padding: 2px; overflow-y: auto; }
 .venta-turno { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; text-align: left; }
@@ -1022,6 +1472,15 @@ onMounted(() => {
   .panel-pedido { position: sticky; top: 104px; height: var(--alto-pedido, calc(100dvh - 188px)); }
   .acceso-pedido { display: none; }
   .historial-ventas { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
+}
+@media (max-height: 700px) {
+  .panel-pedido {
+    position: static;
+    height: auto;
+  }
+  .contenido-pedido { grid-template-rows: auto auto auto; }
+  .zona-articulos-pedido { max-height: 45dvh; }
+  .pedido-vacio { min-height: 112px; }
 }
 </style>
 

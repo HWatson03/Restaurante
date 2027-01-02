@@ -38,10 +38,13 @@ class RolService {
     Rol crearRol(JwtUser actor, String nombre, String descripcion, Set<String> codigos) {
         autorizacionAdministrativaService.exigir(actor, "roles.administrar");
         exigirSinPermisoSuplantar(codigos);
+        String nombreLimpio = nombre.trim();
+        if (roles.existsByNombreIgnoreCase(nombreLimpio))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un rol con el nombre «" + nombreLimpio + "»");
         Set<String> catalogo = acceso.catalogoPermisos();
         if (!catalogo.containsAll(codigos))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rol contiene permisos desconocidos");
-        Rol rol = roles.saveAndFlush(new Rol(nombre.trim(), descripcion));
+        Rol rol = roles.saveAndFlush(new Rol(nombreLimpio, descripcion));
         codigos.forEach(codigo -> datosAcceso.agregarPermisoRol(rol.getIdRol(), codigo));
         auditoriaAccesoService.evento(actor.userId(), null, null, "ROL_CREADO", "{\"rolId\":" + rol.getIdRol() + "}");
         return rol;
@@ -80,9 +83,12 @@ class RolService {
         exigirRolNoJefe(idRol);
         Rol rol = roles.findById(idRol).filter(Rol::isActivo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String nombreLimpio = nombre.trim();
+        if (roles.existsByNombreIgnoreCaseAndIdRolNot(nombreLimpio, idRol))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un rol con el nombre «" + nombreLimpio + "»");
         String nombreAnterior = rol.getNombre();
         String descripcionAnterior = rol.getDescripcion();
-        rol.actualizar(nombre.trim(), descripcion == null || descripcion.isBlank() ? null : descripcion.trim());
+        rol.actualizar(nombreLimpio, descripcion == null || descripcion.isBlank() ? null : descripcion.trim());
         roles.save(rol);
         auditoriaAccesoService.evento(actor.userId(), null, null, "ROL_EDITADO", "{\"rolId\":" + idRol
                 + ",\"nombreAnterior\":" + AuditoriaAccesoService.jsonString(nombreAnterior) + ",\"nombreNuevo\":" + AuditoriaAccesoService.jsonString(rol.getNombre())

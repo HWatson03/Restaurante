@@ -19,14 +19,27 @@ import { generateAccess } from './access';
  * renombrado de rutas). Si la ruta ya no existe, se cae al inicio por defecto
  * en lugar de dejar la pantalla en blanco.
  */
-function resolveTarget(router: Router, candidate?: string) {
-  const fallback = preferences.app.defaultHomePath;
+function resolveTarget(
+  router: Router,
+  candidate?: string,
+  fallbackPath?: string,
+) {
+  const preferredFallback = fallbackPath || preferences.app.defaultHomePath;
+  const resolvedFallback = router.resolve(preferredFallback);
+  const fallback =
+    resolvedFallback.matched.length > 0 &&
+    resolvedFallback.name !== 'FallbackNotFound'
+      ? preferredFallback
+      : preferences.app.defaultHomePath;
+
   if (!candidate) {
     return fallback;
   }
   const path = decodeURIComponent(candidate);
   const resolved = router.resolve(path);
-  return resolved.matched.length > 0 ? path : fallback;
+  return resolved.matched.length > 0 && resolved.name !== 'FallbackNotFound'
+    ? path
+    : fallback;
 }
 
 /**
@@ -72,11 +85,12 @@ function setupAccessGuard(router: Router) {
     // Rutas básicas que no pasan por el control de permisos
     if (coreRouteNames.includes(to.name as string)) {
       if (to.path === LOGIN_PATH && accessStore.accessToken) {
+        const fallbackHome =
+          userStore.userInfo?.homePath || preferences.app.defaultHomePath;
         return resolveTarget(
           router,
-          (to.query?.redirect as string) ||
-            userStore.userInfo?.homePath ||
-            undefined,
+          (to.query?.redirect as string) || fallbackHome,
+          fallbackHome,
         );
       }
       return true;
@@ -133,12 +147,14 @@ function setupAccessGuard(router: Router) {
     accessStore.setAccessMenus(accessibleMenus);
     accessStore.setAccessRoutes(accessibleRoutes);
     accessStore.setIsAccessChecked(true);
+    const fallbackHome = userInfo.homePath || preferences.app.defaultHomePath;
     const redirectPath = resolveTarget(
       router,
       (from.query.redirect ??
         (to.path === preferences.app.defaultHomePath
-          ? (userInfo.homePath ?? undefined)
+          ? fallbackHome
           : to.fullPath)) as string,
+      fallbackHome,
     );
 
     return {

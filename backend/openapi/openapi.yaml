@@ -1168,6 +1168,22 @@ paths:
               schema: { $ref: '#/components/schemas/EstadoCocina' }
         '403': { description: Permiso insuficiente }
         '404': { description: Sucursal inexistente }
+  /cocina/sucursales/{idSucursal}/eventos:
+    get:
+      summary: Suscribirse a eventos en tiempo real (SSE) de cocina por sucursal
+      description: Requiere cocina.consultar y cabecera Authorization Bearer (nunca token en URL). Emite eventos conectado y cocina-actualizada para que el cliente recargue el estado autorizado.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: idSucursal, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Stream SSE de notificaciones de cambio en cocina
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { description: No autenticado }
+        '403': { description: Permiso insuficiente }
+        '404': { description: Sucursal inexistente }
   /cocina/sucursales/{idSucursal}/{accion}:
     post:
       summary: Registrar una operación de cocina sin duplicar movimientos

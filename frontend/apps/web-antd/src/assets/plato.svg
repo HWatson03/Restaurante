@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360">
+  <defs>
+    <g id="presa" stroke="#622409" stroke-width="5" stroke-linejoin="round">
+      <path d="M-10 30v47c-27 3-15 34 10 22 24 12 34-20 10-22V30" fill="#fff9e9"/>
+      <path d="M-14 54C-37 52-73 13-68-27c3-30 25-48 56-46 29-12 70 8 76 36 13 25-3 58-24 73Q20 62-14 54Z" fill="#d95613"/>
+      <path d="M-57-23Q-49-66-8-61C21-71 53-52 54-23Q47 1 21 5C-4 24-50 13-57-23" stroke="none" fill="#ff9b25"/>
+      <path d="M-39-30q8-16 26-16m20 8 9-2m-38 27 5 3" stroke="#ffd978" fill="none" stroke-linecap="round" stroke-width="9"/>
+      <path d="m20 24 9-6m-38 17 6 2m39-53 4-6" stroke-linecap="round" fill="none"/>
+    </g>
+    <g id="hoja" fill="#618443" stroke="#364422" stroke-width="4">
+      <path d="M0 0Q-65-34-19-46Q-8-93 22-58Q61-60 41-22Q32-4 0 0Z"/><path d="m0 0 11-41"/>
+    </g>
+  </defs>
+  <ellipse cx="242" cy="193" rx="179" ry="161" fill="#691e0b" opacity=".26"/>
+  <circle cx="240" cy="176" r="165" fill="#fff3d7" stroke="#622409" stroke-width="5"/>
+  <circle cx="240" cy="176" r="143" fill="#ffe2b1" stroke="#d65823" stroke-width="3"/>
+  <use href="#hoja" transform="translate(168 128) rotate(-46)"/>
+  <use href="#hoja" transform="translate(199 115) rotate(-12)"/>
+  <use href="#hoja" transform="translate(148 160) rotate(-88)"/>
+  <g fill="#ffc743" stroke="#a4460d" stroke-width="4" transform="rotate(24 300 119)">
+    <rect x="246" y="55" width="24" height="124" rx="5"/><rect x="273" y="43" width="22" height="131" rx="4"/>
+    <rect x="298" y="64" width="23" height="132" rx="5"/><rect x="325" y="52" width="21" height="138" rx="5"/>
+    <rect x="302" y="70" width="22" height="122" rx="5" transform="rotate(30 313 131)"/>
+  </g>
+  <use href="#presa" transform="translate(180 170) rotate(17)"/>
+  <use href="#presa" transform="translate(266 187) rotate(-41)"/>
+  <circle cx="208" cy="274" r="41" fill="#fff9e9" stroke="#622409" stroke-width="4"/>
+  <circle cx="208" cy="274" r="31" fill="#bc2c0b"/>
+  <path d="M190 268q12-19 31-9" stroke="#ff8151" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <path d="m47 98-24-17m36-1-6-26m364 204 28 7m-38 10 14 24" stroke="#ffce71" stroke-width="9" stroke-linecap="round"/>
+</svg>

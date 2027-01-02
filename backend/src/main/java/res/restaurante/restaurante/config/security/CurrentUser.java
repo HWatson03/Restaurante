@@ -19,6 +19,11 @@ public final class CurrentUser {
         return Optional.empty();
     }
 
+    /** Identidad del JWT actual desde SecurityContextHolder; responde 401 si no hay sesión. */
+    public static JwtUser actual() {
+        return get().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
     /** Identidad del JWT de la petición; responde 401 si no hay una autenticada. */
     public static JwtUser requerir(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof JwtUser user))

@@ -22,6 +22,7 @@ const props = defineProps<{
   actualizando: boolean;
   datos: EstadoCocina;
   desactualizada: boolean;
+  enVivo?: boolean;
   insumos: Producto[];
   pendientes: boolean;
   productos: Producto[];
@@ -213,10 +214,10 @@ function confirmar() {
 </script>
 
 <template>
-  <div class="estado-consulta" :class="{ 'consulta-antigua': consultaAntigua }" role="status">
+  <div v-if="!enVivo || desactualizada" class="estado-consulta" :class="{ 'consulta-antigua': consultaAntigua }" role="status">
     <IconifyIcon :icon="consultaAntigua ? 'lucide:clock-alert' : 'lucide:refresh-cw'" class="size-4 shrink-0" aria-hidden="true" />
-    <span>{{ actualizando ? 'Actualizando cocina…' : consultaAntigua ? 'Consulta pendiente de actualizar' : 'Cocina actualizada' }}<span v-if="ultimaConsulta"> · Última consulta: {{ formatearFechaHora(new Date(ultimaConsulta).toISOString()) }}</span></span>
-    <span class="text-muted-foreground">Actualización automática cada 15 s con la pantalla visible.</span>
+    <span>{{ actualizando ? 'Actualizando cocina…' : consultaAntigua ? 'Reconectando tiempo real…' : 'Actualización de respaldo activa' }}<span v-if="ultimaConsulta"> · Última consulta: {{ formatearFechaHora(new Date(ultimaConsulta).toISOString()) }}</span></span>
+    <span class="text-muted-foreground">Respaldo automático mientras se restablece el tiempo real.</span>
     <Button :loading="actualizando" :disabled="enviando || actualizando" @click="emit('actualizar')">Actualizar</Button>
   </div>
   <div v-if="pendientes" class="space-y-4">
@@ -231,11 +232,11 @@ function confirmar() {
         <div class="overflow-x-auto"><Segmented v-model:value="filtroPendientes" :options="[{ label: 'Todos', value: 'todos' }, { label: 'Por cobrar', value: 'cobrar' }, { label: 'Por entregar', value: 'entregar' }, { label: 'En preparación', value: 'preparando' }]" aria-label="Estado de los pedidos" /></div>
         <div v-if="!listados.length" class="vacio"><IconifyIcon icon="lucide:clipboard-check" class="size-10 text-muted-foreground" aria-hidden="true" /><p>{{ buscar || filtroPendientes !== 'todos' ? 'No hay pedidos que coincidan con estos filtros.' : 'No hay pedidos pendientes en este momento.' }}</p><Button v-if="buscar || filtroPendientes !== 'todos'" @click="buscar = ''; filtroPendientes = 'todos'">Limpiar filtros</Button></div>
         <div v-else class="pedidos">
-          <article v-for="{ datos: d, lineas, listo } in listados" :key="d.id_despacho" class="pedido" :class="{ 'por-cobrar': !d.id_venta }">
-            <header class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="text-xs text-muted-foreground">{{ d.id_venta ? 'Orden' : 'Reserva' }} #{{ d.numero_orden ?? d.id_despacho }}</p><h3 class="mt-1 break-words text-base font-semibold">{{ d.nombre_referencia || 'Sin nombre de referencia' }}</h3></div><Tag :color="d.id_venta ? 'green' : 'orange'">{{ d.id_venta ? 'Pagado' : 'Por cobrar' }}</Tag></header>
+          <article v-for="{ datos: d, lineas, listo } in listados" :key="d.id_despacho" class="pedido" :class="{ listo, 'por-cobrar': !d.id_venta }">
+            <header class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="numero-orden">{{ d.id_venta ? 'Orden' : 'Reserva' }} #{{ d.numero_orden ?? d.id_despacho }}</p><h3 class="mt-1 break-words text-base font-semibold">{{ d.nombre_referencia || 'Sin nombre de referencia' }}</h3></div><Tag :color="d.id_venta ? 'green' : 'orange'">{{ d.id_venta ? 'Pagado' : 'Por cobrar' }}</Tag></header>
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{{ d.para_llevar ? 'Para llevar' : d.canal === 'SALON' ? 'Salón' : 'Delivery' }}</span><span>· {{ formatearFechaHora(d.creado) }}</span></div>
             <div class="piezas-pedido"><p v-for="(linea, i) in lineas" :key="i"><strong>{{ linea.cantidad }} ×</strong> {{ linea.nombre }} {{ linea.tamano }}</p></div>
-            <div class="flex items-center gap-2 text-sm" :class="listo ? 'text-success' : 'text-muted-foreground'"><IconifyIcon :icon="listo ? 'lucide:circle-check-big' : 'lucide:clock-3'" class="size-4" aria-hidden="true" />{{ listo ? 'Listo para entregar' : 'En preparación' }}</div>
+            <div class="estado-preparacion"><IconifyIcon :icon="listo ? 'lucide:circle-check-big' : 'lucide:clock-3'" class="size-4" aria-hidden="true" />{{ listo ? 'Listo para entregar' : 'En preparación' }}</div>
             <div v-if="sesion.tiene('cocina.despachar')" class="mt-auto space-y-2 border-t border-border pt-3">
               <Button v-if="!d.id_venta && sesion.tiene('ventas.cobrar')" type="primary" block size="large" :disabled="enviando" @click="emit('cobrar', lineas)">Elegir variantes y cobrar</Button>
               <Button v-else-if="d.id_venta" type="primary" block size="large" :disabled="!listo || enviando" :loading="enviando" @click="enviar('entregar', { idDespacho: d.id_despacho })">{{ listo ? 'Entregar pedido' : 'Esperando a cocina' }}</Button>
@@ -342,14 +343,48 @@ function confirmar() {
 .fila-pieza :deep(.ant-btn) { min-height: 44px; padding-right: 12px; padding-left: 12px; }
 .resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .indicador { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 1px solid hsl(var(--primary) / 20%); border-radius: 12px; color: hsl(var(--primary)); background: hsl(var(--primary) / 5%); }
-.indicador strong { color: hsl(var(--foreground)); font-size: 28px; line-height: 1; }
-.indicador span { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.indicador strong { color: hsl(var(--foreground)); font-size: 34px; font-weight: 800; line-height: 1; }
+.indicador span { overflow-wrap: anywhere; color: hsl(var(--muted-foreground)); font-size: 14px; }
 .indicador.exito { border-color: hsl(var(--success) / 25%); color: hsl(var(--success)); background: hsl(var(--success) / 5%); }
 .indicador.advertencia { border-color: hsl(var(--warning) / 25%); color: hsl(var(--warning)); background: hsl(var(--warning) / 5%); }
 .pedidos, .tandas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 16px; }
 .pedido { display: flex; min-width: 0; height: 100%; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--muted) / 15%); }
-.pedido.por-cobrar { border-color: hsl(var(--warning) / 35%); }
-.piezas-pedido { display: grid; gap: 6px; padding: 12px; border-radius: 8px; font-size: 13px; background: hsl(var(--muted) / 50%); }
+.pedido {
+  border-top: 5px solid #e09019;
+  box-shadow: var(--sistema-sombra);
+}
+
+.pedido.listo {
+  border-top-color: #21835b;
+}
+
+.numero-orden {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.estado-preparacion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ffedc9;
+  color: #793809;
+  font-weight: 700;
+}
+
+.listo .estado-preparacion {
+  color: #145539;
+  background: #d6f5e4;
+}
+
+.pedido.por-cobrar :deep(.ant-tag) {
+  font-weight: 700;
+}
+.piezas-pedido { display: grid; gap: 6px; padding: 12px; border-radius: 8px; font-size: 16px; background: hsl(var(--muted) / 50%); }
 .vacio { display: flex; min-height: 180px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: hsl(var(--muted-foreground)); text-align: center; }
 .boton-configuracion { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 8px; color: hsl(var(--foreground)); font-size: 13px; text-align: left; }
 .configuracion { display: grid; gap: 16px; margin-top: 12px; padding: 16px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--muted) / 30%); }
